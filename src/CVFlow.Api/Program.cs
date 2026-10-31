@@ -10,6 +10,7 @@ using Microsoft.IdentityModel.Tokens;
 using CVFlow.Application.Jobs;
 using CVFlow.Application.Auth;
 using CVFlow.Api.Auth;
+using CVFlow.Api.Configuration;
 using CVFlow.Infrastructure;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
@@ -30,8 +31,7 @@ builder.Services.AddSingleton(providerBudget);
 builder.Services.AddRateLimiter(CVFlow.Api.Marketplace.MarketplaceRateLimiting.Configure);
 
 // Infrastructure and Application DI
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") 
-    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
+var connectionString = DatabaseConnectionStringResolver.Resolve(builder.Configuration);
 builder.Services.AddInfrastructure(connectionString);
 builder.Services.Configure<CVFlow.Infrastructure.Storage.StorageSettings>(builder.Configuration.GetSection("Storage"));
 var interviewTokenOptions = builder.Configuration.GetSection("InterviewToken").Get<CVFlow.Application.Interviews.InterviewTokenOptions>() 
@@ -115,6 +115,8 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 app.UseMiddleware<CVFlow.Api.Security.ApiSecurityHeaders>();
+app.UseDefaultFiles();
+app.UseStaticFiles();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -156,6 +158,20 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapControllers();
+app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
+app.MapFallback("{*path:nonfile}", async (HttpContext context) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api"))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+
+    context.Response.ContentType = "text/html; charset=utf-8";
+    await context.Response.SendFileAsync(
+        Path.Combine(app.Environment.WebRootPath ?? "wwwroot", "index.html"),
+        context.RequestAborted);
+});
 
 app.Run();
 

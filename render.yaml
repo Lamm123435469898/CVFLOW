@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: cvflow-staging
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_FORWARDEDHEADERS_ENABLED
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: JwtSettings__Secret
+        generateValue: true
+      - key: JwtSettings__Issuer
+        value: CVFlow
+      - key: JwtSettings__Audience
+        value: CVFlow
+      - key: InterviewToken__SecretKey
+        generateValue: true
+      - key: Workers__Enabled
+        value: "false"
+      - key: Marketplace__Enabled
+        value: "true"
+      - key: Storage__RootPath
+        value: /tmp/cvflow-storage
+      - key: N8n__IsEnabled
+        value: "false"
