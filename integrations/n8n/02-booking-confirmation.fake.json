@@ -1,0 +1,132 @@
+{
+  "name": "CVFlow FAKE Candidate Booking Confirmation",
+  "active": false,
+  "nodes": [
+    {
+      "id": "manual",
+      "name": "Manual Synthetic Only",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "synthetic-confirmed-fixture",
+      "name": "Synthetic Confirmed Fixture",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "return [{json:{syntheticOnly:true,envelope:{\"eventId\":\"55555555-5555-4555-8555-555555555555\",\"eventType\":\"InterviewConfirmed\",\"payload\":{\"InterviewId\":\"22222222-2222-4222-8222-222222222222\",\"SlotId\":\"66666666-6666-4666-8666-666666666666\",\"Action\":\"Confirm\",\"RecipientEmail\":\"candidate@example.invalid\",\"StartTimeUtc\":\"2030-04-05T03:00:00.0000000Z\",\"EndTimeUtc\":\"2030-04-05T04:00:00.0000000Z\"}}}}];"
+      }
+    },
+    {
+      "id": "fake-calendar",
+      "name": "FAKE Calendar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const item = $input.first().json;\nif (item.syntheticOnly !== true || item.envelope?.eventType !== 'InterviewConfirmed' ||\n    item.envelope.payload?.Action !== 'Confirm' || !item.envelope.payload?.InterviewId || !item.envelope.payload?.SlotId ||\n    item.envelope.payload?.RecipientEmail !== 'candidate@example.invalid' ||\n    item.envelope.payload?.StartTimeUtc !== '2030-04-05T03:00:00.0000000Z' || item.envelope.payload?.EndTimeUtc !== '2030-04-05T04:00:00.0000000Z')\n  throw new Error('SYNTHETIC_CONFIRMATION_ONLY');\nreturn [{json:{syntheticOnly:true,envelope:item.envelope,\n  fakeCalendar:{created:false,eventId:'fake-calendar-'+item.envelope.eventId,\n    startTimeUtc:item.envelope.payload.StartTimeUtc,endTimeUtc:item.envelope.payload.EndTimeUtc,\n    meetingUrl:'https://meet.example.invalid/'+item.envelope.eventId}}}];"
+      }
+    },
+    {
+      "id": "fake-gmail-confirmation",
+      "name": "FAKE Gmail Confirmation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const item = $input.first().json;\nif (item.syntheticOnly !== true || item.fakeCalendar?.created !== false || item.envelope?.payload?.RecipientEmail !== 'candidate@example.invalid') throw new Error('SYNTHETIC_CALENDAR_ONLY');\nreturn [{json:{...item,fakeGmail:{operation:'confirmation',sent:false,recipient:item.envelope.payload.RecipientEmail,\n  messageId:'fake-confirmation-'+item.envelope.eventId,subject:'Synthetic booking confirmation'}}}];"
+      }
+    },
+    {
+      "id": "unsigned-callback-contract-preview-no-http",
+      "name": "Unsigned Callback Contract Preview No HTTP",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const item = $input.first().json;\nif (item.syntheticOnly !== true || item.fakeCalendar?.created !== false || item.fakeGmail?.sent !== false)\n  throw new Error('SYNTHETIC_CALLBACK_ONLY');\nconst body = {EventId:'n8n-calendar:'+item.envelope.eventId,EventType:'InterviewCalendarCreated',\n  InterviewId:item.envelope.payload.InterviewId,SlotId:item.envelope.payload.SlotId,\n  CalendarEventId:item.fakeCalendar.eventId,MeetingUrl:item.fakeCalendar.meetingUrl};\nconst rawBody = JSON.stringify(body);\nreturn [{json:{...item,callbackPreview:{method:'POST',path:'/api/webhooks/n8n/interview-events',\n  rawBody,headers:{'content-type':'application/json'},hmacRequired:true,signatureIncluded:false,sent:false,\n  note:'Synthetic contract preview only. HMAC timestamp/signature are omitted; no callback is sent.'}}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Manual Synthetic Only": {
+      "main": [
+        [
+          {
+            "node": "Synthetic Confirmed Fixture",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synthetic Confirmed Fixture": {
+      "main": [
+        [
+          {
+            "node": "FAKE Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FAKE Calendar": {
+      "main": [
+        [
+          {
+            "node": "FAKE Gmail Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FAKE Gmail Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Unsigned Callback Contract Preview No HTTP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {},
+  "tags": []
+}

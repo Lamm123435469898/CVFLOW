@@ -1,0 +1,80 @@
+{
+  "name": "CVFlow FAKE Approved Interview Invitation",
+  "active": false,
+  "nodes": [
+    {
+      "id": "manual",
+      "name": "Manual Synthetic Only",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "synthetic-approved-fixture",
+      "name": "Synthetic Approved Fixture",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "return [{json:{syntheticOnly:true,envelope:{\"eventId\":\"11111111-1111-4111-8111-111111111111\",\"eventType\":\"InterviewApproved\",\"payload\":{\"InterviewId\":\"22222222-2222-4222-8222-222222222222\",\"Action\":\"Approve\",\"CandidateId\":\"33333333-3333-4333-8333-333333333333\",\"JobId\":\"44444444-4444-4444-8444-444444444444\",\"RecipientEmail\":\"candidate@example.invalid\",\"InvitationUrl\":\"https://cvflow.example.invalid/#interview=SYNTHETIC-NOT-A-VALID-TOKEN\"}}}}];"
+      }
+    },
+    {
+      "id": "fake-gmail-invitation",
+      "name": "FAKE Gmail Invitation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const item = $input.first().json;\nif (item.syntheticOnly !== true || item.envelope?.eventType !== 'InterviewApproved') throw new Error('SYNTHETIC_APPROVAL_ONLY');\nconst p = item.envelope.payload;\nif (p.Action !== 'Approve' || !p.InterviewId || !p.CandidateId || !p.JobId || p.RecipientEmail !== 'candidate@example.invalid' ||\n    !p.InvitationUrl?.startsWith('https://cvflow.example.invalid/'))\n  throw new Error('INVALID_SYNTHETIC_APPROVAL');\nreturn [{json:{syntheticOnly:true,eventId:item.envelope.eventId,interviewId:p.InterviewId,\n  fakeGmail:{operation:'invitation',sent:false,recipient:p.RecipientEmail,\n    messageId:'fake-invitation-'+item.envelope.eventId,subject:'Synthetic interview invitation'},\n  callback:null,note:'No InvitationSent callback exists in the CVFlow contract.'}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Manual Synthetic Only": {
+      "main": [
+        [
+          {
+            "node": "Synthetic Approved Fixture",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synthetic Approved Fixture": {
+      "main": [
+        [
+          {
+            "node": "FAKE Gmail Invitation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {},
+  "tags": []
+}

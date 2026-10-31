@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="CVFlow.Application"><HintPath>../../src/CVFlow.Application/bin/Debug/net8.0/CVFlow.Application.dll</HintPath></Reference>
+    <Reference Include="CVFlow.Domain"><HintPath>../../src/CVFlow.Domain/bin/Debug/net8.0/CVFlow.Domain.dll</HintPath></Reference>
+    <Compile Include="../../src/CVFlow.Infrastructure/AI/GeminiAIService.cs" Link="Adapters/GeminiAIService.cs" />
+    <Compile Include="../../src/CVFlow.Infrastructure/AI/GeminiEmbeddingService.cs" Link="Adapters/GeminiEmbeddingService.cs" />
+    <Compile Include="../../src/CVFlow.Infrastructure/AI/GeminiResponseReader.cs" Link="Adapters/GeminiResponseReader.cs" />
+  </ItemGroup>
+</Project>

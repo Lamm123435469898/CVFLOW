@@ -1,0 +1,91 @@
+{
+  "name": "CVFlow F1 F2 BLOCKED Durable Ingress",
+  "active": false,
+  "nodes": [
+    {
+      "id": "ingress-webhook",
+      "name": "CVFlow Raw Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "cvflow-f1-f2-ingress",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cvflow/interview-events",
+        "authentication": "none",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      }
+    },
+    {
+      "id": "verify-hmac-and-fail-closed",
+      "name": "Verify HMAC and Fail Closed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const reject = (statusCode, error) => [{json:{statusCode,response:{accepted:false,error}}}];\nlet secret;\ntry { secret = $env.CVFLOW_N8N_TEST_SECRET; } catch { return reject(503,'TEST_SECRET_UNAVAILABLE'); }\nif (typeof secret !== 'string' || !secret.trim()) return reject(503,'TEST_SECRET_UNAVAILABLE');\nlet crypto;\ntry { crypto = require('crypto'); } catch { return reject(503,'CRYPTO_UNAVAILABLE'); }\nconst item = $input.first();\n// Webhook v2 rawBody supplies inline base64 binary.data. Never stringify parsed body for verification.\nconst encoded = item.binary?.data?.data;\nif (typeof encoded !== 'string' || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded))\n  return reject(503,'RAW_BODY_UNAVAILABLE');\nconst bytes = Buffer.from(encoded,'base64');\nif (bytes.length > 65536) return reject(413,'BODY_TOO_LARGE');\nconst headers = item.json.headers || {};\nconst timestamp = headers['x-cvflow-timestamp'];\nconst signature = headers['x-cvflow-signature'];\nconst now = Math.floor(Date.now()/1000);\nif (typeof timestamp !== 'string' || !/^[0-9]+$/.test(timestamp) || !Number.isSafeInteger(Number(timestamp)) ||\n    Math.abs(now-Number(timestamp)) > 300 || typeof signature !== 'string' || !/^[0-9a-fA-F]{64}$/.test(signature))\n  return reject(401,'INVALID_SIGNATURE_OR_TIMESTAMP');\nconst expected = crypto.createHmac('sha256',secret).update(timestamp+'.','ascii').update(bytes).digest();\nif (!crypto.timingSafeEqual(expected,Buffer.from(signature,'hex'))) return reject(401,'INVALID_SIGNATURE_OR_TIMESTAMP');\nlet envelope;\ntry { envelope = JSON.parse(bytes.toString('utf8')); } catch { return reject(400,'MALFORMED_JSON'); }\nconst uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) && value !== '00000000-0000-0000-0000-000000000000';\nconst p = envelope?.payload;\nif (!uuid(envelope?.eventId) || !p || typeof p !== 'object' || Array.isArray(p) || !uuid(p.InterviewId))\n  return reject(400,'INVALID_EVENT_CONTRACT');\nif (envelope.eventType === 'InterviewApproved') {\n  if (p.Action !== 'Approve' || !uuid(p.CandidateId) || !uuid(p.JobId) || p.RecipientEmail !== 'candidate@example.invalid' || typeof p.InvitationUrl !== 'string')\n    return reject(400,'INVALID_APPROVAL_CONTRACT');\n  // Do not fetch the invitation URL. It contains a bearer token.\n  let u; try { u = new URL(p.InvitationUrl); } catch { return reject(400,'INVALID_INVITATION_URL'); }\n  const invitation = new URLSearchParams(u.hash.slice(1));\n  if (!['http:','https:'].includes(u.protocol) || u.username || u.password || u.search ||\n      (u.protocol === 'http:' && !['localhost','127.0.0.1','[::1]'].includes(u.hostname)) ||\n      u.pathname !== '/' || [...invitation.keys()].length !== 1 || invitation.getAll('interview').length !== 1 || !invitation.get('interview'))\n    return reject(400,'INVALID_INVITATION_URL');\n} else if (envelope.eventType === 'InterviewConfirmed') {\n  if (p.Action !== 'Confirm' || !uuid(p.SlotId) || p.RecipientEmail !== 'candidate@example.invalid' ||\n      p.StartTimeUtc !== '2030-04-05T03:00:00.0000000Z' || p.EndTimeUtc !== '2030-04-05T04:00:00.0000000Z')\n    return reject(400,'INVALID_CONFIRMATION_CONTRACT');\n} else return reject(400,'UNSUPPORTED_EVENT_TYPE');\n// No durable ledger is available/approved. This is a blocker, never an acceptance.\n// Do not emit the raw payload/token into subsequent execution data.\nreturn reject(503,'DURABLE_DEDUPLICATION_NOT_CONFIGURED');"
+      }
+    },
+    {
+      "id": "respond",
+      "name": "Explicit Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        520,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.response }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "CVFlow Raw Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify HMAC and Fail Closed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify HMAC and Fail Closed": {
+      "main": [
+        [
+          {
+            "node": "Explicit Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {},
+  "tags": []
+}

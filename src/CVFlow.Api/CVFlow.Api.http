@@ -1,0 +1,6 @@
+@CVFlow.Api_HostAddress = http://localhost:5170
+
+GET {{CVFlow.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

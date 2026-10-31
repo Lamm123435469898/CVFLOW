@@ -1,0 +1,61 @@
+// Requires explicitly started WebOffline fixture on loopback5088. Never runs Live.
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright-core';
+import { mkdir } from 'node:fs/promises';
+import { request } from 'node:http';
+const base = 'http://127.0.0.1:5088';
+const session = await (await fetch(base + '/session')).json();
+assert.equal(session.live, false, 'Refuse to exercise a live provider');
+let pass = 0;
+const ok = name => { pass++; console.log('PASS ' + name); };
+assert.equal((await (await fetch(base + '/state')).json()).requestsAttempted, 0);
+ok('fresh fake-only session');
+assert.equal((await fetch(base + '/action/analyze', { method: 'POST' })).status, 403);
+ok('POST without capability/origin denied');
+assert.equal((await fetch(base + '/action/create', { method: 'POST', headers: { Origin: 'http://example.invalid', 'X-Smoke-Session': session.capability } })).status, 403);
+ok('foreign Origin denied');
+assert.equal((await fetch(base + '/state?unexpected=1')).status, 403);
+ok('unexpected query denied');
+const wrongHostStatus = await new Promise((resolve, reject) => {
+  const req = request(base + '/state', { headers: { Host: 'example.invalid:5088' } }, response => {
+    response.resume(); resolve(response.statusCode);
+  }); req.on('error', reject); req.end();
+});
+assert.equal(wrongHostStatus, 403);
+ok('unapproved Host denied');
+const read = await fetch(base + '/state');
+assert.equal(read.headers.get('cache-control'), 'no-store');
+assert.match(read.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+ok('private cache and framing headers');
+const browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true });
+try {
+  const page = await browser.newPage({ viewport: { width: 1100, height: 850 } });
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await page.goto(base);
+  await page.getByText('Provider: FAKE / OFFLINE', { exact: false }).waitFor();
+  assert.equal(await page.locator('#check').isDisabled(), true);
+  await page.locator('#create').click();
+  await page.locator('#analyze').click();
+  await page.getByText('C# ASP.NET APIs', { exact: true }).waitFor();
+  assert.equal(await page.locator('#check').isDisabled(), true);
+  ok('browser synthetic draft/analyze with review gate');
+  await page.locator('#confirm').click();
+  await page.locator('#check').click();
+  await page.getByText('Điểm tương đồng: 100/100', { exact: true }).waitFor();
+  assert.match(await page.locator('#evidence').textContent(), /synthetic@example.invalid/);
+  assert.equal((await (await fetch(base + '/state')).json()).requestsAttempted, 4);
+  assert.equal(await page.locator('#check').isDisabled(), true);
+  ok('browser actual scoring/evidence uses four fake calls');
+  await page.reload();
+  await page.getByText('Điểm tương đồng: 100/100', { exact: true }).waitFor();
+  assert.equal((await (await fetch(base + '/state')).json()).requestsAttempted, 4);
+  assert.equal(await page.locator('#create').isDisabled(), true);
+  assert.deepEqual(errors, []);
+  ok('reload preserves budget and has no browser errors');
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await mkdir(new URL('../artifacts/', import.meta.url), { recursive: true });
+  await page.screenshot({ path: new URL('../artifacts/gemini-offline-acceptance.png', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), fullPage: true });
+  ok('mobile layout without horizontal overflow');
+} finally { await browser.close(); }
+console.log(`HTTP_BROWSER PASS=${pass} FAIL=0 LIVE=NOT_EXECUTED`);

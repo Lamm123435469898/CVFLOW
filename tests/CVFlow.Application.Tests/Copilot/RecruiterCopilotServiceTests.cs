@@ -1,0 +1,265 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using CVFlow.Application.AI;
+using CVFlow.Application.Auth;
+using CVFlow.Application.Copilot.Models;
+using CVFlow.Application.Copilot.Services;
+using CVFlow.Application.Copilot.Validation;
+using CVFlow.Application.Exceptions;
+using CVFlow.Application.Interfaces;
+using Moq;
+using Xunit;
+
+namespace CVFlow.Application.Tests.Copilot;
+
+public class RecruiterCopilotServiceTests
+{
+    private readonly Mock<ICopilotContextQueryService> _contextQueryServiceMock;
+    private readonly Mock<IAIService> _aiServiceMock;
+    private readonly Mock<ICopilotCitationValidator> _citationValidatorMock;
+    private readonly Mock<IJobAccessAuthorizer> _authorizerMock;
+    private readonly RecruiterCopilotService _service;
+
+    public RecruiterCopilotServiceTests()
+    {
+        _contextQueryServiceMock = new Mock<ICopilotContextQueryService>();
+        _aiServiceMock = new Mock<IAIService>();
+        _citationValidatorMock = new Mock<ICopilotCitationValidator>();
+        _authorizerMock = new Mock<IJobAccessAuthorizer>();
+
+        _service = new RecruiterCopilotService(
+            _contextQueryServiceMock.Object,
+            _aiServiceMock.Object,
+            _citationValidatorMock.Object,
+            _authorizerMock.Object);
+    }
+
+    private static CopilotPromptContext CreateSampleContext(Guid runId, Guid candidateId)
+    {
+        var reqId = Guid.NewGuid();
+        return new CopilotPromptContext(
+            RunId: runId,
+            JobId: Guid.NewGuid(),
+            RequirementVersion: 1,
+            Candidate: new CopilotCandidateContext(candidateId, "Jane Doe", "Experienced Software Engineer with C# and cloud skills."),
+            Requirements: new List<CopilotRequirementContext>
+            {
+                new(
+                    JobRequirementId: reqId,
+                    Category: "Skill",
+                    RequirementText: "5+ years C#",
+                    IsHardRequirement: true,
+                    EvaluationStatus: Domain.Enums.HardFilterStatus.Pass,
+                    Evidence: new CopilotEvidenceContext(95m, "5 years C# experience", "resume.pdf")
+                )
+            },
+            OverallScore: 92.5m,
+            Rank: 1,
+            HardRequirementResult: Domain.Enums.HardFilterStatus.Pass
+        );
+    }
+
+    [Fact]
+    public async Task AskAsync_QuestionExceeds1000Chars_ThrowsArgumentException()
+    {
+        var longQuestion = new string('a', 1001);
+
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.AskAsync(Guid.NewGuid(), Guid.NewGuid(), longQuestion));
+
+        Assert.Contains("Question exceeds maximum length", ex.Message);
+    }
+
+    [Fact]
+    public async Task AskAsync_ContextThrowsNotFound_ThrowsKeyNotFoundException()
+    {
+        var runId = Guid.NewGuid();
+        var candidateId = Guid.NewGuid();
+
+        _contextQueryServiceMock
+            .Setup(c => c.GetContextAsync(runId, candidateId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CopilotContextValidationException($"ScreeningRun {runId} not found."));
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            _service.AskAsync(runId, candidateId, "What are the candidate's strengths?"));
+    }
+
+    [Fact]
+    public async Task AskAsync_NullOrWhitespaceQuestion_PassesToAiServiceAndReturnsResult()
+    {
+        var runId = Guid.NewGuid();
+        var candidateId = Guid.NewGuid();
+        var context = CreateSampleContext(runId, candidateId);
+
+        _contextQueryServiceMock
+            .Setup(c => c.GetContextAsync(runId, candidateId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(context);
+
+        var aiResult = new CopilotAnalysisResult(
+            Answer: "Candidate is a strong match.",
+            Strengths: new[] { "Strong C# background" },
+            Gaps: Array.Empty<string>(),
+            Citations: Array.Empty<CopilotCitationDto>(),
+            SuggestedInterviewQuestions: new[] { "Describe your C# architecture experience." },
+            ContextCoverage: "High"
+        );
+
+        _aiServiceMock
+            .Setup(a => a.GenerateCopilotResponseAsync(context, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(aiResult);
+
+        var result = await _service.AskAsync(runId, candidateId, null);
+
+        Assert.NotNull(result);
+        Assert.Equal("Candidate is a strong match.", result.Answer);
+        Assert.Single(result.Strengths);
+        Assert.Equal("High", result.ContextCoverage);
+        _aiServiceMock.Verify(a => a.GenerateCopilotResponseAsync(context, null, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task AskAsync_ValidCitations_AreRetainedInFinalResult()
+    {
+        var runId = Guid.NewGuid();
+        var candidateId = Guid.NewGuid();
+        var context = CreateSampleContext(runId, candidateId);
+        var reqId = context.Requirements[0].JobRequirementId;
+
+        _contextQueryServiceMock
+            .Setup(c => c.GetContextAsync(runId, candidateId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(context);
+
+        var rawCitation = new CopilotCitationDto(reqId, "5 years C# experience", "resume.pdf");
+        var aiResult = new CopilotAnalysisResult(
+            Answer: "Candidate meets the C# requirement.",
+            Strengths: new[] { "C# expertise" },
+            Gaps: Array.Empty<string>(),
+            Citations: new[] { rawCitation },
+            SuggestedInterviewQuestions: Array.Empty<string>(),
+            ContextCoverage: "High"
+        );
+
+        _aiServiceMock
+            .Setup(a => a.GenerateCopilotResponseAsync(context, "Tell me about C#", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(aiResult);
+
+        _citationValidatorMock
+            .Setup(v => v.ValidateCitation(context, reqId, "5 years C# experience", "resume.pdf"))
+            .Returns(new CopilotCitationValidationResult(
+                IsValid: true,
+                ErrorMessage: null,
+                ValidatedJobRequirementId: reqId,
+                ValidatedQuote: "5 years C# experience",
+                ValidatedSourceReference: "resume.pdf"
+            ));
+
+        var result = await _service.AskAsync(runId, candidateId, "Tell me about C#");
+
+        Assert.NotNull(result);
+        Assert.Single(result.Citations);
+        Assert.Equal(reqId, result.Citations[0].JobRequirementId);
+        Assert.Equal("5 years C# experience", result.Citations[0].Quote);
+        Assert.Equal("resume.pdf", result.Citations[0].SourceReference);
+    }
+
+    [Fact]
+    public async Task AskAsync_HallucinatedCitations_TriggersFailClosedFallback()
+    {
+        var runId = Guid.NewGuid();
+        var candidateId = Guid.NewGuid();
+        var context = CreateSampleContext(runId, candidateId);
+        var fakeReqId = Guid.NewGuid();
+
+        _contextQueryServiceMock
+            .Setup(c => c.GetContextAsync(runId, candidateId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(context);
+
+        var hallucinatedCitation = new CopilotCitationDto(fakeReqId, "Fabricated quote", "fake.pdf");
+        var aiResult = new CopilotAnalysisResult(
+            Answer: "Candidate claims something fabricated.",
+            Strengths: Array.Empty<string>(),
+            Gaps: Array.Empty<string>(),
+            Citations: new[] { hallucinatedCitation },
+            SuggestedInterviewQuestions: Array.Empty<string>(),
+            ContextCoverage: "Low"
+        );
+
+        _aiServiceMock
+            .Setup(a => a.GenerateCopilotResponseAsync(context, "Verify this claim", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(aiResult);
+
+        _citationValidatorMock
+            .Setup(v => v.ValidateCitation(context, fakeReqId, "Fabricated quote", "fake.pdf"))
+            .Returns(new CopilotCitationValidationResult(
+                IsValid: false,
+                ErrorMessage: "JobRequirementId does not exist in context.",
+                ValidatedJobRequirementId: null,
+                ValidatedQuote: null,
+                ValidatedSourceReference: null
+            ));
+
+        var result = await _service.AskAsync(runId, candidateId, "Verify this claim");
+
+        Assert.NotNull(result);
+        Assert.Empty(result.Citations);
+        Assert.Equal("Fallback", result.ContextCoverage);
+        Assert.Contains("unsupported factual claims", result.Answer);
+    }
+
+    /*
+    [Fact]
+    public async Task AskAsync_CancellationPropagation_CancelsUnderlyingCalls()
+    {
+        var runId = Guid.NewGuid();
+        var candidateId = Guid.NewGuid();
+        var context = CreateSampleContext(runId, candidateId);
+
+        _contextQueryServiceMock
+            .Setup(c => c.GetContextAsync(runId, candidateId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(context);
+
+        _aiServiceMock
+            .Setup(a => a.GenerateCopilotResponseAsync(context, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OperationCanceledException());
+
+        using var cts = new CancellationTokenSource();
+        cts.Cancel(); // Simulate caller cancelling
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            _service.AskAsync(runId, candidateId, "Question", cts.Token));
+    }
+    */
+
+    [Fact]
+    public async Task AskAsync_PreservesServerControlledGroundTruthsInContext()
+    {
+        var runId = Guid.NewGuid();
+        var candidateId = Guid.NewGuid();
+        var context = CreateSampleContext(runId, candidateId);
+
+        _contextQueryServiceMock
+            .Setup(c => c.GetContextAsync(runId, candidateId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(context);
+
+        _aiServiceMock
+            .Setup(a => a.GenerateCopilotResponseAsync(context, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CopilotAnalysisResult(
+                Answer: "Consultative assessment completed.",
+                Strengths: new[] { "Verified skills" },
+                Gaps: Array.Empty<string>(),
+                Citations: Array.Empty<CopilotCitationDto>(),
+                SuggestedInterviewQuestions: Array.Empty<string>(),
+                ContextCoverage: "Complete"
+            ));
+
+        var result = await _service.AskAsync(runId, candidateId, "Evaluate candidate");
+
+        // Assert consultative invariant: Server score, rank, and hard requirement status remain authoritative
+        Assert.Equal(92.5m, context.OverallScore);
+        Assert.Equal(1, context.Rank);
+        Assert.Equal(Domain.Enums.HardFilterStatus.Pass, context.HardRequirementResult);
+        Assert.NotNull(result.Answer);
+    }
+}

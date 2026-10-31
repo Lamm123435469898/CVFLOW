@@ -1,0 +1,40 @@
+<Project>
+  <PropertyGroup>
+    <ImportDirectoryBuildProps>false</ImportDirectoryBuildProps>
+    <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+    <!-- Existing assemblies only. No PackageReference, downloads, or copying now. -->
+    <ExistingPackageRoot Condition="$([MSBuild]::IsOSPlatform('Windows'))">C:/Users/ADMIN/.nuget/packages</ExistingPackageRoot>
+    <ExistingPackageRoot Condition="!$([MSBuild]::IsOSPlatform('Windows'))">/mnt/c/Users/ADMIN/.nuget/packages</ExistingPackageRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Npgsql">
+      <HintPath>$(ExistingPackageRoot)/npgsql/8.0.3/lib/net8.0/Npgsql.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Microsoft.Extensions.Logging.Abstractions">
+      <HintPath>$(ExistingPackageRoot)/microsoft.extensions.logging.abstractions/8.0.0/lib/net8.0/Microsoft.Extensions.Logging.Abstractions.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Microsoft.Extensions.DependencyInjection.Abstractions">
+      <HintPath>$(ExistingPackageRoot)/microsoft.extensions.dependencyinjection.abstractions/8.0.0/lib/net8.0/Microsoft.Extensions.DependencyInjection.Abstractions.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+  <Target Name="RequireExistingAssemblies" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <RequiredCachedAssembly Include="$(ExistingPackageRoot)/npgsql/8.0.3/lib/net8.0/Npgsql.dll" />
+      <RequiredCachedAssembly Include="$(ExistingPackageRoot)/microsoft.extensions.logging.abstractions/8.0.0/lib/net8.0/Microsoft.Extensions.Logging.Abstractions.dll" />
+      <RequiredCachedAssembly Include="$(ExistingPackageRoot)/microsoft.extensions.dependencyinjection.abstractions/8.0.0/lib/net8.0/Microsoft.Extensions.DependencyInjection.Abstractions.dll" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(RequiredCachedAssembly.Identity)')" Text="Required existing inspector assembly is unavailable; stop. Do not restore or install a replacement." />
+  </Target>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>

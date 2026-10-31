@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><NuGetAudit>false</NuGetAudit>
+    <!-- Explicit isolated-build input; default preserves the existing operator workflow.
+         Never substitute a test-output tree or silently fall back when an override is invalid. -->
+    <CVFlowApiReferenceDirectory Condition="'$(CVFlowApiReferenceDirectory)' == ''">$(MSBuildThisFileDirectory)../../src/CVFlow.Api/bin/Debug/net8.0</CVFlowApiReferenceDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="$(CVFlowApiReferenceDirectory)/*.dll" />
+    <Reference Include="CVFlow.GeminiSmoke"><HintPath>../CVFlow.GeminiSmoke/bin/Debug/net8.0/CVFlow.GeminiSmoke.dll</HintPath><Aliases>Smoke</Aliases></Reference>
+  </ItemGroup>
+</Project>
