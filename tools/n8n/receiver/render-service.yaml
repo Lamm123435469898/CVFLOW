@@ -13,6 +13,8 @@ services:
         sync: false
       - key: AUTOMATION_DATABASE_NAME
         value: cvflow_automation_staging
+      - key: AUTOMATION_DATABASE_SSL_VERIFY
+        value: "false"
       - key: CVFLOW_N8N_WEBHOOK_SECRET
         sync: false
       - key: CVFLOW_PUBLIC_BASE_URL

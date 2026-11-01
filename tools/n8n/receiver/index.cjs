@@ -8,6 +8,7 @@ const databaseUrl = process.env.AUTOMATION_DATABASE_URL;
 const expectedDatabaseName = process.env.AUTOMATION_DATABASE_NAME;
 const webhookSecret = process.env.CVFLOW_N8N_WEBHOOK_SECRET;
 const publicBaseUrl = process.env.CVFLOW_PUBLIC_BASE_URL;
+const verifyDatabaseTls = process.env.AUTOMATION_DATABASE_SSL_VERIFY !== 'false';
 const port = Number(process.env.PORT || 10000);
 
 if (!databaseUrl || !webhookSecret || !publicBaseUrl || !Number.isInteger(port) || port < 1 || port > 65535) {
@@ -17,7 +18,7 @@ validateDatabaseTarget(databaseUrl, expectedDatabaseName);
 
 const pool = new Pool({
   connectionString: databaseUrl,
-  ssl: { rejectUnauthorized: true },
+  ssl: { rejectUnauthorized: verifyDatabaseTls },
   max: 5,
   connectionTimeoutMillis: 5000,
   idleTimeoutMillis: 30000,
@@ -52,8 +53,12 @@ async function shutdown() {
 process.once('SIGINT', shutdown);
 process.once('SIGTERM', shutdown);
 
-start().catch(async () => {
-  console.error('CVFlow automation inbox receiver failed to start.');
+start().catch(async (error) => {
+  console.error('CVFlow automation inbox receiver failed to start.', {
+    code: error?.code || 'UNKNOWN',
+    name: error?.name || 'Error',
+    message: error?.message || 'Unknown startup error',
+  });
   await pool.end();
   process.exitCode = 1;
 });
