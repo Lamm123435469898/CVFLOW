@@ -161,6 +161,32 @@ Before any automation staging rollout:
    activation approval. This preparation does not authorize applying migrations,
    deploying a receiver/n8n service, or sending email/calendar events.
 
+### Recruiter Automation button path
+
+The recruiter-facing **Phê duyệt và xếp hàng** button in the interview panel is
+the automation trigger. It does not call n8n from the browser:
+
+1. The button calls `POST /api/interviews/{interviewId}/approve`.
+2. The API authorizes the recruiter, approves the interview, and writes an
+   `InterviewApproved` outbox event in the same persistence operation.
+3. When workers are enabled, `InterviewOutboxDispatcherWorker` claims the event,
+   verifies the candidate is still shortlisted, adds the invitation URL and
+   recipient email, then sends the signed envelope to
+   `/webhook/cvflow/interview-events` on the staging receiver.
+4. The receiver durably accepts or deduplicates the event and returns HTTP 200
+   with `accepted: true` and the matching `eventId`. Any ambiguous result is
+   recorded as uncertain; the UI must not claim that email or calendar work
+   completed.
+
+The root Render blueprint exposes the required `N8n__WebhookUrl`,
+`N8n__WebhookSecret`, `N8n__PublicBaseUrl`, and replay-window settings as
+managed environment values. Set `N8n__WebhookUrl` to the deployed receiver
+endpoint (`https://<receiver-service>/webhook/cvflow/interview-events`) and
+`N8n__PublicBaseUrl` to the CVFlow staging origin. Keep both
+`Workers__Enabled=false` and `N8n__IsEnabled=false` until the receiver and
+database-backed acceptance tests have passed and activation has been
+explicitly approved.
+
 The generated JWT and interview-token secrets are independent Render-managed
 values. Rotating either invalidates existing sessions or invitation links.
 
