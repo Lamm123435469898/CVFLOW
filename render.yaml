@@ -30,3 +30,11 @@ services:
         value: /tmp/cvflow-storage
       - key: N8n__IsEnabled
         value: "false"
+      - key: N8n__WebhookUrl
+        sync: false
+      - key: N8n__WebhookSecret
+        sync: false
+      - key: N8n__PublicBaseUrl
+        sync: false
+      - key: N8n__ReplayWindowSeconds
+        value: "300"
