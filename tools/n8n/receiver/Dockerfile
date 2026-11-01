@@ -7,7 +7,7 @@ COPY receiver/package.json receiver/package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 COPY receiver/config.cjs receiver/index.cjs receiver/server.cjs ./
-COPY automation-event-identity.cjs ./
+COPY automation-event-identity.cjs /automation-event-identity.cjs
 
 USER node
 EXPOSE 10000
