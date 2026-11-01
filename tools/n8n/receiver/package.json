@@ -1,0 +1,17 @@
+{
+  "name": "cvflow-n8n-inbox-receiver",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HMAC-verifying durable inbox for CVFlow interview automation",
+  "main": "index.cjs",
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "scripts": {
+    "start": "node index.cjs",
+    "test": "node --test server.test.cjs"
+  },
+  "dependencies": {
+    "pg": "8.17.0"
+  }
+}

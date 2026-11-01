@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: cvflow-automation-receiver-staging
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: tools/n8n
+    dockerfilePath: ./receiver/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz/readiness
+    envVars:
+      - key: AUTOMATION_DATABASE_URL
+        sync: false
+      - key: AUTOMATION_DATABASE_NAME
+        value: cvflow_automation_staging
+      - key: CVFLOW_N8N_WEBHOOK_SECRET
+        sync: false
+      - key: CVFLOW_PUBLIC_BASE_URL
+        sync: false
