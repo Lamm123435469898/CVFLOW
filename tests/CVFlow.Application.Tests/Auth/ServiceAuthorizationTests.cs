@@ -111,7 +111,8 @@ public class ServiceAuthorizationTests
         var result = await sut.AskAsync(RunA, Candidate, "q");
 
         Assert.Equal(new[] { "Run" }, auth.Calls);
-        Assert.Equal("ok", result.Answer);
+        Assert.Equal("Fallback", result.ContextCoverage); // Authorized provider call does not make uncited prose factual.
+        Assert.DoesNotContain("ok", result.Answer);
         ai.Verify(a => a.GenerateCopilotResponseAsync(context, It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 

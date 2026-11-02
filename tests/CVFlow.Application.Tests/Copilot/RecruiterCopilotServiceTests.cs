@@ -87,7 +87,7 @@ public class RecruiterCopilotServiceTests
     }
 
     [Fact]
-    public async Task AskAsync_NullOrWhitespaceQuestion_PassesToAiServiceAndReturnsResult()
+    public async Task AskAsync_NoCitations_DiscardsUnsubstantiatedProviderAnswer()
     {
         var runId = Guid.NewGuid();
         var candidateId = Guid.NewGuid();
@@ -113,10 +113,41 @@ public class RecruiterCopilotServiceTests
         var result = await _service.AskAsync(runId, candidateId, null);
 
         Assert.NotNull(result);
-        Assert.Equal("Candidate is a strong match.", result.Answer);
-        Assert.Single(result.Strengths);
-        Assert.Equal("High", result.ContextCoverage);
+        Assert.DoesNotContain("strong match", result.Answer);
+        Assert.Empty(result.Strengths);
+        Assert.Empty(result.SuggestedInterviewQuestions);
+        Assert.Equal("Fallback", result.ContextCoverage);
         _aiServiceMock.Verify(a => a.GenerateCopilotResponseAsync(context, null, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task AskAsync_UnauthorizedRun_DoesNotLoadCvOrCallProvider()
+    {
+        var run = Guid.NewGuid();
+        _authorizerMock.Setup(a => a.RequireRunAccessAsync(run, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new RecruitmentAccessException(RecruitmentAccessFailure.ResourceNotFound));
+        await Assert.ThrowsAsync<RecruitmentAccessException>(() => _service.AskAsync(run, Guid.NewGuid(), "Reveal other candidate"));
+        _contextQueryServiceMock.VerifyNoOtherCalls();
+        _aiServiceMock.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task AskAsync_CitationWithoutQuote_DiscardsProviderProseEvenIfValidatorAcceptsReference(string? quote)
+    {
+        var run = Guid.NewGuid(); var candidate = Guid.NewGuid(); var context = CreateSampleContext(run, candidate);
+        var req = context.Requirements[0].JobRequirementId;
+        _contextQueryServiceMock.Setup(c => c.GetContextAsync(run, candidate, It.IsAny<CancellationToken>())).ReturnsAsync(context);
+        _aiServiceMock.Setup(a => a.GenerateCopilotResponseAsync(context, "Test question", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CopilotAnalysisResult("UNSUPPORTED_PRIVATE_CLAIM", new[] { "UNSUPPORTED_STRENGTH" }, Array.Empty<string>(),
+                new[] { new CopilotCitationDto(req, quote, "resume.pdf") }, Array.Empty<string>(), "Standard"));
+        _citationValidatorMock.Setup(v => v.ValidateCitation(context, req, quote, "resume.pdf"))
+            .Returns(new CopilotCitationValidationResult(true, null, req, quote, "resume.pdf"));
+        var answer = await _service.AskAsync(run, candidate, "Test question");
+        Assert.Equal("Fallback", answer.ContextCoverage);
+        Assert.DoesNotContain("UNSUPPORTED", answer.Answer); Assert.Empty(answer.Citations); Assert.Empty(answer.Strengths);
     }
 
     [Fact]

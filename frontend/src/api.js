@@ -83,6 +83,7 @@ export class LiveApi {
  startScreening(id,candidateIds){return this.request('/jobs/'+encodeURIComponent(id)+'/screening-runs',{method:'POST',body:candidateIds===undefined?{}:{candidateIds}});}
  results(id){return this.request('/screening-runs/'+encodeURIComponent(id)+'/results');}
  result(run,candidate){return this.request('/screening-runs/'+encodeURIComponent(run)+'/results/'+encodeURIComponent(candidate));}
+ askCopilot(run,candidate,question,signal){return this.request('/screening-runs/'+encodeURIComponent(run)+'/candidates/'+encodeURIComponent(candidate)+'/copilot/ask',{method:'POST',body:{question},signal,readOnlyPost:true});}
  decision(job,candidate,decision){return this.request('/jobs/'+encodeURIComponent(job)+'/candidates/'+encodeURIComponent(candidate)+'/decision',{method:'POST',body:{decision}});}
  createInterview(jobId,candidateId,proposedSlots){return this.request('/interviews',{method:'POST',body:{jobId,candidateId,proposedSlots}});}
  approveInterview(interviewId){return this.request('/interviews/'+encodeURIComponent(interviewId)+'/approve',{method:'POST'});}

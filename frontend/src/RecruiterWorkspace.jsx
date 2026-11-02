@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {recruitmentLimits,requirementBudgetError} from './recruitmentLimits.js';
 import InterviewPanel from './InterviewPanel.jsx';
+import CopilotPanel from './CopilotPanel.jsx';
 
 const hardLabel=value=>typeof value==='number'?['Pass','Fail','Unknown'][value]??'Unknown':value??'Unknown';
 const terminal=value=>['Completed','Failed','DLQ','Parsed'].includes(value);
@@ -121,14 +122,16 @@ function JobWorkspace({api,mode,id,onJobChanged}){
    <div className="button-row" aria-label="Phân trang screening"><button disabled={busy||runLoading||runPage===1} onClick={()=>{setRun('');setResults([]);setDetail(null);setRunRows([]);setRunLoading(true);setRunPage(p=>p-1);}}>← Đợt trước</button><span>Screening · Trang {runPage}</span><button disabled={busy||runLoading||!moreRuns} onClick={()=>{setRun('');setResults([]);setDetail(null);setRunRows([]);setRunLoading(true);setRunPage(p=>p+1);}}>Đợt tiếp →</button></div>
    <button className="outline" disabled={busy||!run} onClick={()=>work(async()=>{const [r,p]=await Promise.all([api.results(run),api.runsPage(id,runPage)]);if(r.some(x=>x.jobId&&x.jobId!==id))throw Error('Kết quả không thuộc Job đang xem.');setRunRows(p.items);setMoreRuns(p.hasMore);setResults(r);setDetail(null);})}>Tải kết quả</button>
    {results.map(r=><div className="review-row" key={r.candidateId}><div><strong>{r.fullName}</strong><small>{r.email}</small></div><span>Hạng {r.rank??'—'} · {r.overallScore??'—'} /100 · {hardLabel(r.hardRequirementResult)}</span>
-    <button className="outline" disabled={busy} onClick={()=>work(async()=>{const d=await api.result(run,r.candidateId);if(d.jobId&&d.jobId!==id)throw Error('Minh chứng không thuộc Job.');setDetail(d);})}>Minh chứng</button>
+    <button className="outline" disabled={busy} onClick={()=>work(async()=>{const d=await api.result(run,r.candidateId);if((d.jobId&&d.jobId!==id)||(d.candidateId&&d.candidateId!==r.candidateId)||(d.runId&&d.runId!==run))throw Error('Minh chứng không thuộc hồ sơ đang xem.');setDetail({...d,candidateId:r.candidateId,candidateName:r.fullName});})}>Minh chứng</button>
     {['Shortlist','OnHold','Reject'].map(decision=><button className="text-button" key={decision} disabled={busy} onClick={()=>work(async()=>{await api.decision(id,r.candidateId,decision);if(decision!=='Shortlist'&&interviewTarget?.candidateId===r.candidateId)setInterviewTarget(null);setNotice('Đã ghi nhận quyết định '+decision);})}>{decision}</button>)}
     {typeof api.createInterview==='function'&&<button className="outline" disabled={busy} onClick={()=>setInterviewTarget(r)}>Chuẩn bị phỏng vấn</button>}</div>)}
    {interviewTarget&&<InterviewPanel key={id+':'+interviewTarget.candidateId} api={api} jobId={id} candidate={interviewTarget} busy={busy} work={work}
     plan={interviewPlans[interviewTarget.candidateId]||{}} onChange={patch=>setInterviewPlans(old=>({...old,[interviewTarget.candidateId]:{...(old[interviewTarget.candidateId]||{}),...patch}}))}/>}
    {detail&&<div className="evidence-panel"><h3>Minh chứng theo tiêu chí</h3><p>Điểm phù hợp /100, không phải % tiêu chí đạt hoặc xác suất tuyển dụng.</p>
     {(detail.requirements||[]).map((r,i)=><article key={r.jobRequirementId||i}><h4>{r.requirementText||'Tiêu chí'}</h4><p>{r.isHardRequirement?hardLabel(r.hardFilterStatus):'Ưu tiên · không áp dụng hard filter'} · {r.evidence?.score??'—'} /100</p>
-     {r.evidence?.evidenceText?<blockquote>{r.evidence.evidenceText}</blockquote>:<p>Chưa có minh chứng.</p>}</article>)}</div>}
+     {r.evidence?.evidenceText?<blockquote>{r.evidence.evidenceText}</blockquote>:<p>Chưa có minh chứng.</p>}</article>)}
+    {mode==='live'&&selectedRun?.status==='Completed'&&typeof api.askCopilot==='function'&&detail.candidateId&&<CopilotPanel key={id+':'+run+':'+detail.candidateId} api={api} runId={run} candidateId={detail.candidateId} candidateName={detail.candidateName} requirementVersion={selectedRun.requirementVersion} requirements={detail.requirements||[]}/>}
+   </div>}
   </div>
  </div>;
 }

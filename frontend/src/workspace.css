@@ -81,6 +81,33 @@ details[open] > summary { margin-bottom: 12px; }
 .workspace-guide p { margin: 12px 0 0; font-size: 13px; }
 .workspace-detail > [id] { scroll-margin-top: 20px; }
 .publication-help { font-size: 13px; max-width: 700px; }
+.copilot-panel { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--line); }
+.copilot-heading { display: flex; align-items: start; justify-content: space-between; gap: 16px; }
+.copilot-heading h3 { margin: 0 0 6px; }
+.copilot-heading p { margin: 0; font-size: 13px; }
+.copilot-suggestions { display: flex; gap: 8px; flex-wrap: wrap; margin: 20px 0; }
+.copilot-suggestions .outline { font-size: 13px; text-align: left; background: var(--surface); }
+.copilot-messages { display: grid; gap: 20px; }
+.copilot-message { min-width: 0; padding: 20px 0 !important; border-top: 1px solid var(--line); }
+.copilot-message p, .copilot-message li { overflow-wrap: anywhere; font-size: 14px; line-height: 1.7; }
+.copilot-question { padding: 16px; background: var(--paper-tint); border-radius: 6px; }
+.copilot-question strong { display: block; margin-bottom: 5px; color: var(--ink); }
+.copilot-answer { margin-top: 20px; }
+.copilot-answer p { margin-top: 8px; }
+.copilot-message h4 { font-size: 14px; margin: 20px 0 8px; }
+.copilot-message ul { padding-left: 20px; }
+.copilot-message li + li { margin-top: 8px; }
+.copilot-citations figure { margin: 16px 0; }
+.copilot-citations figcaption { font-size: 13px; color: var(--secondary); }
+.copilot-citations blockquote { margin-top: 8px; }
+.copilot-form-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 12px 0; }
+.copilot-panel > small { display: block; }
+.copilot-coverage { background: var(--paper-tint); border-radius: 6px; padding: 14px; }
+@media (max-width: 600px) {
+  .copilot-heading, .copilot-form-footer { align-items: stretch; flex-direction: column; }
+  .copilot-suggestions { display: grid; grid-template-columns: minmax(0,1fr); }
+  .copilot-heading .outline { align-self: start; }
+}
 .workspace-detail > .panel { padding: 24px; }
 .workspace-detail h2 { font-size: 20px; line-height: 1.35; }
 .workspace-detail h3 { font-size: 16px; }

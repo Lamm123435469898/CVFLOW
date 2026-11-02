@@ -76,7 +76,8 @@ public class RecruiterCopilotService : IRecruiterCopilotService
                     citation.Quote,
                     citation.SourceReference);
 
-                if (validation.IsValid && validation.ValidatedJobRequirementId.HasValue)
+                if (validation.IsValid && validation.ValidatedJobRequirementId.HasValue &&
+                    !string.IsNullOrWhiteSpace(validation.ValidatedQuote))
                 {
                     validatedCitations.Add(new CopilotCitationDto(
                         validation.ValidatedJobRequirementId.Value,
@@ -100,6 +101,16 @@ public class RecruiterCopilotService : IRecruiterCopilotService
                     );
                 }
             }
+        }
+
+        // A provider can return persuasive prose and an empty citation array. Never
+        // present that as evidence-based analysis merely because no invalid item existed.
+        if (validatedCitations.Count == 0)
+        {
+            return new CopilotAnalysisResult(
+                "CV chưa cung cấp minh chứng đã xác thực phù hợp để trả lời câu hỏi này. Thiếu minh chứng không đồng nghĩa ứng viên không có năng lực.",
+                Array.Empty<string>(), Array.Empty<string>(), Array.Empty<CopilotCitationDto>(),
+                Array.Empty<string>(), "Fallback");
         }
 
         return new CopilotAnalysisResult(
