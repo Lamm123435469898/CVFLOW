@@ -14,19 +14,22 @@ export default function RecruiterWorkspace({api,mode,initialJobId}){
   try{const job=await api.createJob({title:f.get('title'),department:f.get('department'),description:f.get('description')});
    setJobs(old=>[job,...old.filter(j=>j.id!==job.id)]);setSelected(job.id);
   }catch(e){setError(e.message);}finally{setBusy(false);}}
- return <section><div className="eyebrow">KHÔNG GIAN RIÊNG CỦA RECRUITER</div><h1>Từ JD đến đúng ứng viên.</h1>
+ return <section className="recruiter-home"><div className="page-title-row"><div><h1>Quản lý tuyển dụng</h1><p>Tạo JD, xem CV đã được chia sẻ và theo dõi các bước tuyển chọn.</p></div></div>
   {error&&<div className="alert error" role="alert">{error}</div>}
-  <div className="recruiter-layout"><form className="panel" onSubmit={create}><h2>Tạo Job riêng tư</h2>
+  <div className="recruiter-layout"><aside className="recruiter-sidebar" aria-label="Quản lý Job">
+   <div className="panel job-directory"><div className="section-heading"><h2>Job bạn quản lý</h2><span>Trang {page}</span></div><p>Chọn Job để xem tiêu chí và hồ sơ.</p>
+    <div className="managed-jobs">{jobs.map(j=><button aria-pressed={j.id===selected} className={'outline managed-job '+(j.id===selected?'selected':'')} key={j.id} onClick={()=>setSelected(j.id)}>
+     <strong>{j.title}</strong><span>{j.status==='Draft'?'Bản nháp':j.status==='Closed'?'Đã đóng':j.status}</span></button>)}</div>
+    {!jobs.length&&<p>Chưa có Job. Tạo bản nháp đầu tiên để bắt đầu.</p>}
+    <div className="button-row directory-pagination"><button disabled={page===1} onClick={()=>setPage(p=>p-1)}>← Trước</button><span>Trang {page}</span><button disabled={!more} onClick={()=>setPage(p=>p+1)}>Tiếp →</button></div>
+   </div>
+   <details className="panel create-job-disclosure" open={!jobs.length}><summary>Tạo Job riêng tư <span aria-hidden="true">+</span></summary><form onSubmit={create}>
    <label>Vị trí<input name="title" required maxLength={255}/></label><label>Bộ phận<input name="department" maxLength={100}/></label>
    <label>Job Description<textarea name="description" required maxLength={recruitmentLimits.description} rows={7}/></label><small>JD tối đa 20.000 ký tự; tối đa 20 tiêu chí cho phân tích và công khai.</small><button className="primary" disabled={busy}>Tạo bản nháp →</button>
-   <small>Job mới chưa công khai. Review và xác nhận tiêu chí trước khi xuất bản.</small></form>
-   <div className="panel"><h2>Job bạn quản lý</h2><p>Danh sách theo quyền tài khoản hiện tại.</p>
-    <div className="managed-jobs">{jobs.map(j=><button className={'outline managed-job '+(j.id===selected?'selected':'')} key={j.id} onClick={()=>setSelected(j.id)}>
-     <strong>{j.title}</strong><span>{j.status}</span></button>)}</div>
-    {!jobs.length&&<p>Chưa có Job. Tạo bản nháp đầu tiên để bắt đầu.</p>}
-    <div className="button-row"><button disabled={page===1} onClick={()=>setPage(p=>p-1)}>← Trước</button><span>Trang {page}</span><button disabled={!more} onClick={()=>setPage(p=>p+1)}>Tiếp →</button></div>
-   </div></div>
-  {selected&&<JobWorkspace key={selected} api={api} mode={mode} id={selected} onJobChanged={updateJob}/>}
+   <small>Job mới chưa công khai. Review và xác nhận tiêu chí trước khi xuất bản.</small></form></details>
+  </aside>
+  {selected?<JobWorkspace key={selected} api={api} mode={mode} id={selected} onJobChanged={updateJob}/>:<div className="panel workspace-welcome"><h2>Chọn Job để bắt đầu</h2><p>Mở một Job trong danh sách để review tiêu chí, tiếp nhận CV và chuẩn bị phỏng vấn.</p><p>Chưa có vị trí phù hợp? Tạo một bản nháp riêng tư ở mục Tạo Job.</p></div>}
+  </div>
  </section>;
 }
 
@@ -64,9 +67,12 @@ function JobWorkspace({api,mode,id,onJobChanged}){
  if(!job)return <div className="panel">{error?<div role="alert">{error}</div>:<p role="status">Đang tải Job…</p>}</div>;
  return <div className="workspace-detail" aria-busy={busy}>
   {error&&<div className="alert error" role="alert">{error}</div>}{notice&&<div className="alert success" role="status">{notice}</div>}
-  <div className="panel"><div className="section-heading"><h2>{job.title}</h2><span className="pill">{job.status}</span></div>
+  <div className="workspace-guide"><div className="workspace-shortcuts" role="navigation" aria-label="Các phần của Job">{[['overview','Nội dung JD'],['criteria','Tiêu chí'],['resumes','Hồ sơ CV'],['screening','Screening & quyết định']].map(([section,label])=><button key={section} type="button" onClick={()=>document.getElementById('workspace-'+section+'-'+id)?.scrollIntoView({block:'start',behavior:'instant'})}>{label}</button>)}</div>
+   <p>{job.status==='Closed'?'Job đã đóng. Bạn vẫn có thể xem hồ sơ và kết quả trước đây.':!requirements?.requirements?.length?'Bước tiếp theo: phân tích JD để lấy tiêu chí, hoặc thêm tiêu chí thủ công.':!requirements.isConfirmed?'Bước tiếp theo: review tiêu chí, lưu phiên bản mới và xác nhận bản đã lưu.':!pageCandidateIds.length?'Bước tiếp theo: công khai JD để nhận hồ sơ ứng tuyển, hoặc tải CV đã được phép xử lý.':'Bước tiếp theo: chạy screening, đọc minh chứng và chọn quyết định cho từng ứng viên.'}</p>
+  </div>
+  <div className="panel job-overview" id={'workspace-overview-'+id}><div className="section-heading"><h2>{job.title}</h2><span className="pill">{job.status==='Draft'?'Bản nháp':job.status==='Closed'?'Đã đóng':job.status}</span></div>
    <p role="status">{job.status==='Draft'?'Đã tạo Job riêng tư. Phân tích và xác nhận tiêu chí trước khi công khai.':'Trạng thái hiện tại: '+job.status+'. Tin chỉ công khai sau thao tác Công khai JD; Job Closed không xuất hiện trên trang tìm việc.'}</p>
-   <div className="button-row"><button className="outline" disabled={busy} onClick={()=>work(async()=>{await api.analyze(id);setMonitor(n=>n+1);setNotice('Đã xếp hàng phân tích JD. Worker phải được cấu hình riêng.');})}>Phân tích JD</button>
+   <div className="button-row"><button className="outline" disabled={busy} onClick={()=>work(async()=>{await api.analyze(id);setMonitor(n=>n+1);setNotice('Đã xếp hàng phân tích JD. Theo dõi trạng thái xử lý bên dưới.');})}>Phân tích JD</button>
     <button className="outline" disabled={busy} onClick={()=>work(async()=>setRequirements(await api.requirements(id)))}>Tải lại tiêu chí</button>
     <button className="outline" disabled={busy} onClick={()=>work(()=>changeStatus('Published'))}>Đặt trạng thái Published</button>
     <button className="outline" disabled={busy||job.status==='Closed'} onClick={()=>work(()=>changeStatus('Closed'))}>Đóng Job</button></div>
@@ -75,10 +81,10 @@ function JobWorkspace({api,mode,id,onJobChanged}){
     <label>Tiêu đề JD<input name="title" required maxLength={255} defaultValue={job.title} disabled={busy}/></label>
     <label>Bộ phận JD<input name="department" maxLength={100} defaultValue={job.department||''} disabled={busy}/></label>
     <label htmlFor="private-jd-description">Nội dung JD</label><textarea id="private-jd-description" name="description" rows={7} required maxLength={recruitmentLimits.description} defaultValue={job.description||''} disabled={busy}/><small>JD tối đa 20.000 ký tự.</small>
-    <button className="outline" disabled={busy}>Lưu JD riêng tư</button><small>Lưu không tự gửi sang AI và không tự cập nhật tin công khai. Server chưa có version token cho chỉnh JD; hai người cùng sửa một trường vẫn có thể ghi đè theo thứ tự lưu.</small>
+    <button className="outline" disabled={busy}>Lưu JD riêng tư</button><small>Lưu không tự gửi sang AI và không tự cập nhật tin công khai. Tránh cùng chỉnh sửa JD với người khác; thay đổi lưu sau có thể ghi đè thay đổi trước.</small>
    </form></details>
   </div>
-  {requirements&&<div className="panel requirements-editor"><div className="section-heading"><h2>Review & chỉnh sửa tiêu chí</h2><span>v{requirements.version} · {requirements.isConfirmed?'Đã xác nhận':'Chưa xác nhận'}</span></div>
+  {requirements&&<div className="panel requirements-editor" id={'workspace-criteria-'+id}><div className="section-heading"><h2>Review & chỉnh sửa tiêu chí</h2><span>v{requirements.version} · {requirements.isConfirmed?'Đã xác nhận':'Chưa xác nhận'}</span></div>
    <fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>{requirements.requirements.map((r,i)=><div className="requirement-edit" key={r.id||i}>
     <label>Nhóm<input maxLength={100} value={r.category} onChange={e=>edit(i,'category',e.target.value)}/></label>
     <label>Tiêu chí<input maxLength={recruitmentLimits.requirement} value={r.requirement} onChange={e=>edit(i,'requirement',e.target.value)}/></label>
@@ -90,10 +96,11 @@ function JobWorkspace({api,mode,id,onJobChanged}){
     <button className="outline" disabled={busy||Boolean(requirementError)||requirements.requirements.some(r=>r.evaluationRule&&!r.evaluationRule.value.trim())} onClick={()=>work(async()=>setRequirements(await api.saveRequirements(id,requirements.version,requirements.requirements)))}>Lưu phiên bản mới</button>
     <button className="primary" disabled={busy||requirements.dirty||!requirements.requirements.length} onClick={()=>work(async()=>setRequirements(await api.confirm(id,requirements.version)))}>Xác nhận bản đã lưu</button></div></fieldset>
    <small>Tiêu chí bắt buộc chưa có rule sẽ cho Unknown. Tối đa 20 tiêu chí; hãy lưu rồi xác nhận bản mới trước khi screening.</small>{requirements.requirements.length>0&&publicationError&&<p role="status">{publicationError}</p>}<hr/>
+   <p className="publication-help">Để công khai tin: xác nhận tiêu chí, đặt trạng thái Job thành Published rồi bấm Công khai JD. Trạng thái Published riêng lẻ chưa đưa tin lên trang tìm việc.</p>
    <div className="button-row"><button className="primary" disabled={busy||Boolean(publicationError)||!requirements.isConfirmed||job.status!=='Published'} onClick={()=>work(async()=>{await api.publish(id);setNotice('Đã công khai snapshot JD. Không chia sẻ CV hay lịch sử self-check.');})}>Công khai JD ↗</button>
     <button className="outline" disabled={busy} onClick={()=>work(async()=>{await api.unpublish(id);setNotice('Đã ngừng công khai.');})}>Ngừng công khai</button></div>
   </div>}
-  <div className="panel"><h2>CV của Job</h2><p>CV recruiter tải lên và CV ứng viên đã chủ động đồng ý nộp. Self-check chưa nộp không xuất hiện ở đây.</p>
+  <div className="panel job-resumes" id={'workspace-resumes-'+id}><h2>CV của Job</h2><p>CV recruiter tải lên và CV ứng viên đã chủ động đồng ý nộp. Self-check chưa nộp không xuất hiện ở đây.</p>
    <form onSubmit={e=>{e.preventDefault();work(async()=>{setUploads(await api.upload(id,uploadFiles));setUploadFiles([]);setResumePage(1);e.target.reset();setMonitor(n=>n+1);});}}>
     <label>Thêm CV PDF / DOCX<input type="file" multiple accept=".pdf,.docx" onChange={e=>setUploadFiles([...e.target.files])}/></label><small>Tối đa 10 file/lần, 5 MB/file. {mode==='demo'&&'Demo chỉ ghi tên giả lập, không đọc hoặc lưu file.'}</small>
     <button className="primary" disabled={busy||!uploadFiles.length||uploadFiles.length>10||job.status==='Closed'}>Tải CV lên</button></form>
@@ -105,7 +112,7 @@ function JobWorkspace({api,mode,id,onJobChanged}){
    <button className="outline" disabled={busy} onClick={()=>setMonitor(n=>n+1)}>Cập nhật trạng thái</button>
    {pollStopped&&<p role="status">Đã dừng tự theo dõi. Công việc có thể đang chờ worker; bấm cập nhật để kiểm tra lại.</p>}
   </div>
-  <div className="panel"><h2>Screening & recruiter review</h2><p>AI hỗ trợ. Quyết định tuyển dụng luôn do bạn xác nhận.</p>
+  <div className="panel" id={'workspace-screening-'+id}><h2>Screening & recruiter review</h2><p>AI hỗ trợ. Quyết định tuyển dụng luôn do bạn xác nhận.</p>
    <p><small>Tối đa 100 ứng viên mỗi đợt. Với Job lớn hơn, screening nhóm ứng viên đã parse trên trang CV hiện tại; điểm và hạng thuộc riêng từng đợt.</small></p>
    <div className="button-row"><button className="primary" disabled={busy||job.status==='Closed'||!requirements?.isConfirmed} onClick={()=>work(()=>startScreening())}>Bắt đầu screening</button>
    <button className="outline" disabled={busy||resumeLoading||!pageCandidateIds.length||job.status==='Closed'||!requirements?.isConfirmed} onClick={()=>work(()=>startScreening(pageCandidateIds))}>Screening trang CV hiện tại ({pageCandidateIds.length})</button></div>

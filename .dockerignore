@@ -12,6 +12,7 @@ tmp_bcrypt
 **/obj
 **/node_modules
 frontend/dist
+frontend/dist-test-ui
 frontend/artifacts
 **/TestResults
 **/*.log

@@ -44,7 +44,7 @@ async function setup(mode){
  });
  const page=await context.newPage();page.setDefaultTimeout(15000);
  try{
-  stage='load';await page.goto(origin);stage='switch-live';await page.getByRole('button',{name:'Chuyển Live',exact:true}).click();
+  stage='load';await page.goto(origin);stage='switch-live';const switchLive=page.getByRole('button',{name:'Chuyển Live',exact:true});if(await switchLive.count())await switchLive.click();
   stage='login';
   await page.getByRole('button',{name:/Đăng nhập ↗/}).click();await page.getByLabel('Email',{exact:true}).fill('synthetic@example.invalid');await page.getByLabel('Mật khẩu',{exact:true}).fill('synthetic-password');
   await page.getByRole('button',{name:'Đăng nhập →',exact:true}).click();stage='workspace';await page.getByRole('button',{name:'Không gian tuyển dụng',exact:true}).click();
