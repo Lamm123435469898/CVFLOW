@@ -4,7 +4,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import {chromium} from 'playwright-core';
-const root=path.resolve('dist');
+// This suite intentionally exercises Demo + Live isolation. Never deploy this test build.
+const root=path.resolve('dist-test-ui');
 const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml'};
 const server=http.createServer((req,res)=>{
  const file=path.resolve(root,'.'+decodeURIComponent(new URL(req.url,'http://localhost').pathname));
@@ -29,7 +30,7 @@ try {
    return route.continue();
   });
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(origin,{waitUntil:"domcontentloaded",timeout:60000});await page.getByRole('heading',{name:/Bước tiếp theo/}).waitFor();
+  await page.goto(origin,{waitUntil:"domcontentloaded",timeout:60000});await page.getByRole('heading',{name:'Tìm việc phù hợp hơn.'}).waitFor();
   assert.equal(await page.locator('.job-card').count(),3);
   fs.mkdirSync('artifacts',{recursive:true});
   await page.screenshot({path:'artifacts/discover-desktop.png',fullPage:true});
@@ -69,6 +70,8 @@ try {
   await page.getByLabel('Vai trò demo').selectOption('Recruiter');
   await page.getByRole('button',{name:'Đăng nhập →',exact:true}).click();
   await page.getByRole('button',{name:'Không gian tuyển dụng',exact:true}).click();
+  await page.locator('.managed-job').first().waitFor();
+  await page.locator('.create-job-disclosure > summary').click();
   await page.getByLabel('Vị trí',{exact:true}).fill('Synthetic QA Engineer');
   await page.getByLabel('Bộ phận',{exact:true}).fill('Quality');
   await page.getByLabel('Job Description',{exact:true}).fill('Fictional role, never persisted to a real database.');
@@ -99,7 +102,7 @@ try {
   await page.screenshot({path:'artifacts/recruiter-mobile.png',fullPage:true});
   await page.getByRole('button',{name:'Đăng xuất',exact:true}).click();
   await page.setViewportSize({width:390,height:844});
-  await page.getByRole('heading',{name:/Bước tiếp theo/}).waitFor();
+  await page.getByRole('heading',{name:'Tìm việc phù hợp hơn.'}).waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.screenshot({path:'artifacts/discover-mobile.png',fullPage:true});
   assert.deepEqual(errors,[]);

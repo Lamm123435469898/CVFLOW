@@ -38,6 +38,7 @@ frontend/dist/
 /.nuget/
 /.vscode/
 frontend/artifacts/
+frontend/dist-test-ui/
 scratch/*-evidence/
 scratch/*-output/
 scratch/release-account-*/
