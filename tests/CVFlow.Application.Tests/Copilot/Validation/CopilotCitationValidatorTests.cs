@@ -67,6 +67,34 @@ public class CopilotCitationValidatorTests
     }
 
     [Fact]
+    public void ResumeQuote_CanSupportSkillNotInScreeningExcerpt()
+    {
+        var context = _context with { Candidate = _context.Candidate with {
+            ResumeText = "Skills: C#, PostgreSQL. Built ASP.NET Core APIs." } };
+        var result = _sut.ValidateCitation(context, _req2Id, "Skills: C#, PostgreSQL", "candidate-resume");
+        Assert.True(result.IsValid); // This requirement has no recorded screening evidence.
+        Assert.Equal("candidate-resume", result.ValidatedSourceReference);
+        Assert.Equal(_req2Id, result.ValidatedJobRequirementId);
+    }
+
+    [Theory]
+    [InlineData("Different candidate has C# experience")]
+    [InlineData("C#")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void ResumeQuote_RejectsUnmatchedOrUnsubstantiatedQuote(string? quote)
+    {
+        Assert.False(_sut.ValidateCitation(_context, _req1Id, quote, "candidate-resume").IsValid);
+    }
+
+    [Fact]
+    public void ResumeQuote_CannotBypassHistoricalRequirementIdentity()
+    {
+        Assert.False(_sut.ValidateCitation(_context, Guid.NewGuid(), "Resume Text", "candidate-resume").IsValid);
+        Assert.False(_sut.ValidateCitation(_context, _req1Id, "Resume Text", "candidate-resume:other-id").IsValid);
+    }
+
+    [Fact]
     public void ValidateCitation_WithNullCitationQuote_ReturnsValid()
     {
         // Null citation quote represents referencing the requirement without an attached quote

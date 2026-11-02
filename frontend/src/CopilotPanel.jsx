@@ -1,6 +1,11 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
 
 const suggestions=['CV có minh chứng nào đáp ứng các tiêu chí của JD?','Những điểm nào trong CV cần xác minh thêm?','Gợi ý câu hỏi phỏng vấn dựa trên minh chứng.'];
+// Only display server-controlled fallback explanations, never rejected provider prose.
+const fallbackExplanations=new Set([
+ 'AI đã trả lời nhưng trích dẫn chưa khớp với CV hoặc minh chứng của hồ sơ này, nên câu trả lời chưa được hiển thị. Đây là lỗi kiểm chứng câu trả lời, không phải kết luận ứng viên thiếu kỹ năng.',
+ 'AI chưa kèm đoạn trích từ CV hoặc minh chứng để hỗ trợ câu trả lời này. Chưa thể kết luận CV có hay không có thông tin được hỏi.'
+]);
 const errorMessage=error=>({400:'Câu hỏi chưa hợp lệ. Tối đa 1.000 ký tự.',401:'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.',403:'Bạn không có quyền hỏi về hồ sơ này.',404:'Không tìm thấy hồ sơ trong đợt screening bạn được phép xem.',409:'Chưa xác định được CV hoặc ngữ cảnh screening phù hợp. Hãy tải lại minh chứng; nếu vẫn lỗi, liên hệ quản trị viên.',429:'Đã đạt giới hạn hỏi AI. Hãy đợi trước khi gửi câu hỏi tiếp theo.',502:'AI chưa trả về câu trả lời hợp lệ. Chưa tự gửi lại.',503:'AI tạm thời chưa sẵn sàng hoặc đã chạm ngân sách. Chưa tự gửi lại.',504:'AI trả lời quá thời hạn. Chưa tự gửi lại.'}[error?.status]||'Chưa nhận được câu trả lời. Yêu cầu có thể đã tiêu tốn lượt gọi AI; chưa tự gửi lại.');
 
 function parseAnswer(value,runId,candidateId,requirements){
@@ -34,12 +39,12 @@ export default function CopilotPanel({api,runId,candidateId,candidateName,requir
    <div className="copilot-suggestions" aria-label="Câu hỏi gợi ý">{suggestions.map(text=><button key={text} type="button" className="outline" disabled={busy||messages.length>=10} onClick={()=>setQuestion(text)}>{text}</button>)}</div>
    <div className="copilot-messages" aria-live="polite" aria-relevant="additions">{messages.map((message,index)=><article className="copilot-message" key={index}>
     <p className="copilot-question"><strong>Bạn hỏi</strong>{message.question}</p>
-    {message.contextCoverage==='Fallback'?<p role="status">Chưa đủ minh chứng đã xác thực để trả lời đáng tin cậy. CV chưa cung cấp minh chứng phù hợp không đồng nghĩa ứng viên không có năng lực.</p>:<>
+    {message.contextCoverage==='Fallback'?<p role="status">{fallbackExplanations.has(message.answer)?message.answer:'Câu trả lời chưa qua kiểm chứng trích dẫn nên chưa được hiển thị. Chưa thể kết luận hồ sơ thiếu thông tin được hỏi.'}</p>:<>
      <div className="copilot-answer"><strong>Trả lời từ AI</strong><p className="prewrap">{message.answer}</p></div>
      {message.contextCoverage.startsWith('Partial')&&<p className="copilot-coverage" role="status">AI chỉ đọc được một phần CV do giới hạn ngữ cảnh. Không dùng câu trả lời để kết luận thông tin không tồn tại trong toàn bộ hồ sơ.</p>}
      {message.strengths.length>0&&<div><h4>Điểm có minh chứng</h4><ul>{message.strengths.map((text,i)=><li key={i}>{text}</li>)}</ul></div>}
      {message.gaps.length>0&&<div><h4>Điểm cần xác minh</h4><ul>{message.gaps.map((text,i)=><li key={i}>{text}</li>)}</ul></div>}
-     <div className="copilot-citations"><h4>Trích dẫn đã đối chiếu</h4>{message.citations.map((citation,i)=><figure key={i}><figcaption>{requirements.find(r=>r.jobRequirementId.toLowerCase()===citation.jobRequirementId.toLowerCase())?.requirementText||'Tiêu chí trong đợt screening'}</figcaption><blockquote>{citation.quote}</blockquote></figure>)}</div>
+     <div className="copilot-citations"><h4>Trích dẫn đã đối chiếu</h4>{message.citations.map((citation,i)=><figure key={i}><figcaption>{citation.sourceReference==='candidate-resume'?'CV đã chia sẻ · ':''}{requirements.find(r=>r.jobRequirementId.toLowerCase()===citation.jobRequirementId.toLowerCase())?.requirementText||'Tiêu chí trong đợt screening'}</figcaption><blockquote>{citation.quote}</blockquote></figure>)}</div>
      {message.suggestedInterviewQuestions.length>0&&<div><h4>Câu hỏi phỏng vấn gợi ý</h4><ul>{message.suggestedInterviewQuestions.map((text,i)=><li key={i}>{text}</li>)}</ul></div>}
     </>}
    </article>)}</div>

@@ -39,6 +39,17 @@ public class CopilotCitationValidator : ICopilotCitationValidator
             return new CopilotCitationValidationResult(false, $"JobRequirementId {jobRequirementId} does not belong to the historical context.", null, null, null);
         }
 
+        // A CV quote is a distinct source, not a newly calculated screening result.
+        // The context query has already resolved the authorized candidate's single CV.
+        if (sourceReference == "candidate-resume")
+        {
+            if (string.IsNullOrWhiteSpace(citationQuote) || citationQuote.Trim().Length < 5 ||
+                string.IsNullOrWhiteSpace(context.Candidate.ResumeText) ||
+                !context.Candidate.ResumeText.Contains(citationQuote, StringComparison.OrdinalIgnoreCase))
+                return new(false, "Resume citation is not supported by the selected candidate's CV.", null, null, null);
+            return new(true, null, requirement.JobRequirementId, citationQuote, "candidate-resume");
+        }
+
         // 2 & 3. SourceReference must match the approved source in the retrieved context
         if (!string.IsNullOrWhiteSpace(sourceReference) && sourceReference != requirement.Evidence?.SourceReference)
         {

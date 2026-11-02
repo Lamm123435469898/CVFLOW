@@ -62,6 +62,29 @@ public class RecruiterCopilotServiceTests
     }
 
     [Fact]
+    public async Task AskAsync_CSharpInCvWithoutScreeningExcerpt_ReturnsGroundedProviderAnswer()
+    {
+        var run = Guid.NewGuid(); var candidate = Guid.NewGuid();
+        var context = CreateSampleContext(run, candidate);
+        context = context with { Requirements = new[] { context.Requirements[0] with { Evidence = null } } };
+        const string question = "Có kỹ năng C# không?";
+        const string quote = "C# and cloud skills";
+        _contextQueryServiceMock.Setup(c => c.GetContextAsync(run, candidate, It.IsAny<CancellationToken>())).ReturnsAsync(context);
+        _aiServiceMock.Setup(a => a.GenerateCopilotResponseAsync(context, question, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CopilotAnalysisResult("Có, CV đề cập C# trong phần kỹ năng.", Array.Empty<string>(), Array.Empty<string>(),
+                new[] { new CopilotCitationDto(context.Requirements[0].JobRequirementId, quote, "candidate-resume") },
+                Array.Empty<string>(), "Standard"));
+        var service = new RecruiterCopilotService(_contextQueryServiceMock.Object, _aiServiceMock.Object,
+            new CopilotCitationValidator(), _authorizerMock.Object);
+        var result = await service.AskAsync(run, candidate, question);
+        Assert.Equal("Có, CV đề cập C# trong phần kỹ năng.", result.Answer);
+        Assert.Single(result.Citations);
+        Assert.Equal("candidate-resume", result.Citations[0].SourceReference);
+        Assert.Empty(result.SuggestedInterviewQuestions);
+        _aiServiceMock.Verify(a => a.GenerateCopilotResponseAsync(context, question, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task AskAsync_QuestionExceeds1000Chars_ThrowsArgumentException()
     {
         var longQuestion = new string('a', 1001);
@@ -236,7 +259,7 @@ public class RecruiterCopilotServiceTests
         Assert.NotNull(result);
         Assert.Empty(result.Citations);
         Assert.Equal("Fallback", result.ContextCoverage);
-        Assert.Contains("unsupported factual claims", result.Answer);
+        Assert.Contains("trích dẫn chưa khớp", result.Answer);
     }
 
     /*

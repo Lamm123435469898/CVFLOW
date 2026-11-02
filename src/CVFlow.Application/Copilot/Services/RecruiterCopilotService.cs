@@ -92,7 +92,7 @@ public class RecruiterCopilotService : IRecruiterCopilotService
                         citation.JobRequirementId);
                     
                     return new CopilotAnalysisResult(
-                        "I am unable to provide a reliable answer because the generated response contained unsupported factual claims or invalid citations.",
+                        "AI đã trả lời nhưng trích dẫn chưa khớp với CV hoặc minh chứng của hồ sơ này, nên câu trả lời chưa được hiển thị. Đây là lỗi kiểm chứng câu trả lời, không phải kết luận ứng viên thiếu kỹ năng.",
                         Array.Empty<string>(),
                         Array.Empty<string>(),
                         Array.Empty<CopilotCitationDto>(),
@@ -108,7 +108,7 @@ public class RecruiterCopilotService : IRecruiterCopilotService
         if (validatedCitations.Count == 0)
         {
             return new CopilotAnalysisResult(
-                "CV chưa cung cấp minh chứng đã xác thực phù hợp để trả lời câu hỏi này. Thiếu minh chứng không đồng nghĩa ứng viên không có năng lực.",
+                "AI chưa kèm đoạn trích từ CV hoặc minh chứng để hỗ trợ câu trả lời này. Chưa thể kết luận CV có hay không có thông tin được hỏi.",
                 Array.Empty<string>(), Array.Empty<string>(), Array.Empty<CopilotCitationDto>(),
                 Array.Empty<string>(), "Fallback");
         }
