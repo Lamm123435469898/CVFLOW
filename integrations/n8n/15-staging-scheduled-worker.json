@@ -1,0 +1,1527 @@
+{
+  "name": "CVFlow STAGING Scheduled Test Worker - Dedicated Scoped Login",
+  "active": false,
+  "nodes": [
+    {
+      "id": "scheduled-staging-poll",
+      "name": "Poll Approved Staging Work Every Minute",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "guard-run-configuration",
+      "name": "Guard Run Configuration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const config={\n  \"automaticStagingEnabled\": false,\n  \"databaseName\": \"cvflow_automation_staging\",\n  \"runtimeRole\": \"cvflow_automation_staging_worker\",\n  \"notBeforeAcceptedAtUtc\": \"REPLACE_WITH_UTC_ACTIVATION_CUTOFF\",\n  \"testRecipientEmail\": \"REPLACE_WITH_OPERATOR_TEST_EMAIL\",\n  \"testCalendarId\": \"REPLACE_WITH_DEDICATED_TEST_CALENDAR_ID\",\n  \"callbacksEnabledOnApi\": false,\n  \"publicOrigin\": \"https://cvflow-staging.onrender.com\",\n  \"callbackUrl\": \"https://cvflow-staging.onrender.com/api/webhooks/n8n/interview-events\"\n};\nconst guardScheduledConfig=function guardScheduledConfig(config, now = Date.now()) {\n  const email = config?.testRecipientEmail;\n  const cutoff = Date.parse(config?.notBeforeAcceptedAtUtc);\n  const canonicalCutoff = typeof config?.notBeforeAcceptedAtUtc === 'string' &&\n    /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$/.test(config.notBeforeAcceptedAtUtc);\n  const calendar = config?.testCalendarId;\n  if (!config || config.automaticStagingEnabled !== true ||\n      config.databaseName !== 'cvflow_automation_staging' ||\n      config.runtimeRole !== 'cvflow_automation_staging_worker' ||\n      config.publicOrigin !== 'https://cvflow-staging.onrender.com' ||\n      config.callbackUrl !== 'https://cvflow-staging.onrender.com/api/webhooks/n8n/interview-events' ||\n      config.callbacksEnabledOnApi !== true ||\n      !canonicalCutoff || !Number.isFinite(cutoff) || cutoff > now + 60_000)\n    throw new Error('AUTOMATIC_STAGING_CONFIGURATION_REJECTED');\n  if (typeof email !== 'string' || email !== email.trim().toLowerCase() || email.length > 254 ||\n      !/^[a-z0-9.!#$%&'*+/=?^`{|}~-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(email) || email.endsWith('.invalid'))\n    throw new Error('STAGING_TEST_RECIPIENT_REJECTED');\n  if (typeof calendar !== 'string' ||\n      !/^[a-z0-9._-]+@group\\.calendar\\.google\\.com$/i.test(calendar) ||\n      calendar === 'primary' || calendar !== calendar.trim())\n    throw new Error('STAGING_TEST_CALENDAR_REJECTED');\n  return config;\n};\nreturn [{json:guardScheduledConfig(config)}];"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "route-gmail-invitation",
+      "name": "Route gmail_invitation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        360,
+        -420
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const guardScheduledConfig=function guardScheduledConfig(config, now = Date.now()) {\n  const email = config?.testRecipientEmail;\n  const cutoff = Date.parse(config?.notBeforeAcceptedAtUtc);\n  const canonicalCutoff = typeof config?.notBeforeAcceptedAtUtc === 'string' &&\n    /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$/.test(config.notBeforeAcceptedAtUtc);\n  const calendar = config?.testCalendarId;\n  if (!config || config.automaticStagingEnabled !== true ||\n      config.databaseName !== 'cvflow_automation_staging' ||\n      config.runtimeRole !== 'cvflow_automation_staging_worker' ||\n      config.publicOrigin !== 'https://cvflow-staging.onrender.com' ||\n      config.callbackUrl !== 'https://cvflow-staging.onrender.com/api/webhooks/n8n/interview-events' ||\n      config.callbacksEnabledOnApi !== true ||\n      !canonicalCutoff || !Number.isFinite(cutoff) || cutoff > now + 60_000)\n    throw new Error('AUTOMATIC_STAGING_CONFIGURATION_REJECTED');\n  if (typeof email !== 'string' || email !== email.trim().toLowerCase() || email.length > 254 ||\n      !/^[a-z0-9.!#$%&'*+/=?^`{|}~-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(email) || email.endsWith('.invalid'))\n    throw new Error('STAGING_TEST_RECIPIENT_REJECTED');\n  if (typeof calendar !== 'string' ||\n      !/^[a-z0-9._-]+@group\\.calendar\\.google\\.com$/i.test(calendar) ||\n      calendar === 'primary' || calendar !== calendar.trim())\n    throw new Error('STAGING_TEST_CALENDAR_REJECTED');\n  return config;\n};\nconst routeEffect=function routeEffect(config, effectName, now = Date.now()) {\n  const run = guardScheduledConfig(config, now);\n  if (!['gmail_invitation', 'calendar_create', 'gmail_confirmation', 'cvflow_callback'].includes(effectName))\n    throw new Error('UNSUPPORTED_EFFECT_ROUTE');\n  return [{ json: { ...run, effectName } }];\n};\nreturn routeEffect($input.first().json,'gmail_invitation');"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "claim-gmail-invitation",
+      "name": "Claim gmail_invitation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        500,
+        -420
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH context AS (SELECT gen_random_uuid() AS lease_token)\nSELECT claim.*, CASE WHEN claim.event_id IS NOT NULL THEN context.lease_token ELSE NULL::uuid END AS lease_token, (claim.event_id IS NOT NULL) AS effect_claimed FROM context\nLEFT JOIN LATERAL cvflow_automation.claim_next_effect_scoped(\n  'gmail_invitation',\n  CASE WHEN current_database()='cvflow_automation_staging'\n    AND session_user::text='cvflow_automation_staging_worker' THEN context.lease_token ELSE NULL::uuid END,\n  300, $1::timestamptz, $2::text\n) AS claim ON true;",
+        "options": {
+          "queryReplacement": "={{ [$('Guard Run Configuration').first().json.notBeforeAcceptedAtUtc, $('Guard Run Configuration').first().json.testRecipientEmail] }}"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "require-claimed-gmail-invitation",
+      "name": "Require Claimed gmail_invitation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        620,
+        -420
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const claimedItems=function claimedItems(items, effectName) {\n  const expectedType = effectName === 'gmail_invitation' ? 'InterviewApproved' : 'InterviewConfirmed';\n  const uuid = value => typeof value === 'string' &&\n    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);\n  if (!Array.isArray(items) || items.length !== 1 || !items[0]?.json)\n    throw new Error('CLAIM_RESULT_NOT_CONFIRMED');\n  const row = items[0].json;\n  if (row.effect_claimed === true) {\n    if (!uuid(row.event_id) || row.effect_name !== effectName || row.event_type !== expectedType ||\n        typeof row.lease_token !== 'string' || !uuid(row.lease_token) || row.attempt_count !== 1)\n      throw new Error('CLAIM_RESULT_NOT_CONFIRMED');\n    return items;\n  }\n  if (row.effect_claimed !== false ||\n      ['event_id', 'event_type', 'effect_name', 'payload', 'dependency_results', 'attempt_count', 'lease_token']\n        .some(key => row[key] !== null))\n    throw new Error('CLAIM_RESULT_NOT_CONFIRMED');\n  return [];\n};\nreturn claimedItems($input.all(),'gmail_invitation');"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "guard-gmail-invitation",
+      "name": "Guard gmail_invitation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        -420
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const guardScheduledConfig=function guardScheduledConfig(config, now = Date.now()) {\n  const email = config?.testRecipientEmail;\n  const cutoff = Date.parse(config?.notBeforeAcceptedAtUtc);\n  const canonicalCutoff = typeof config?.notBeforeAcceptedAtUtc === 'string' &&\n    /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$/.test(config.notBeforeAcceptedAtUtc);\n  const calendar = config?.testCalendarId;\n  if (!config || config.automaticStagingEnabled !== true ||\n      config.databaseName !== 'cvflow_automation_staging' ||\n      config.runtimeRole !== 'cvflow_automation_staging_worker' ||\n      config.publicOrigin !== 'https://cvflow-staging.onrender.com' ||\n      config.callbackUrl !== 'https://cvflow-staging.onrender.com/api/webhooks/n8n/interview-events' ||\n      config.callbacksEnabledOnApi !== true ||\n      !canonicalCutoff || !Number.isFinite(cutoff) || cutoff > now + 60_000)\n    throw new Error('AUTOMATIC_STAGING_CONFIGURATION_REJECTED');\n  if (typeof email !== 'string' || email !== email.trim().toLowerCase() || email.length > 254 ||\n      !/^[a-z0-9.!#$%&'*+/=?^`{|}~-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(email) || email.endsWith('.invalid'))\n    throw new Error('STAGING_TEST_RECIPIENT_REJECTED');\n  if (typeof calendar !== 'string' ||\n      !/^[a-z0-9._-]+@group\\.calendar\\.google\\.com$/i.test(calendar) ||\n      calendar === 'primary' || calendar !== calendar.trim())\n    throw new Error('STAGING_TEST_CALENDAR_REJECTED');\n  return config;\n};\nconst guardScheduledClaim=function guardScheduledClaim(claim, config, effectName, now = Date.now()) {\n  const run = guardScheduledConfig(config, now);\n  const uuid = value => typeof value === 'string' &&\n    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);\n  const type = effectName === 'gmail_invitation' ? 'InterviewApproved' : 'InterviewConfirmed';\n  if (!claim || !uuid(claim.event_id) || !uuid(claim.lease_token) ||\n      claim.effect_name !== effectName || claim.event_type !== type || claim.attempt_count !== 1)\n    throw new Error('CLAIM_IDENTITY_REJECTED');\n  let payload, dependencies;\n  try {\n    payload = typeof claim.payload === 'string' ? JSON.parse(claim.payload) : claim.payload;\n    dependencies = typeof claim.dependency_results === 'string' ? JSON.parse(claim.dependency_results) : claim.dependency_results;\n  } catch { throw new Error('CLAIM_JSON_REJECTED'); }\n  if (!payload || typeof payload !== 'object' || Array.isArray(payload))\n    throw new Error('CLAIM_PAYLOAD_NOT_OBJECT');\n  if (!uuid(payload.InterviewId)) throw new Error('CLAIM_INTERVIEW_ID_REJECTED');\n  if (typeof payload.RecipientEmail !== 'string' ||\n      payload.RecipientEmail !== run.testRecipientEmail)\n    throw new Error('CLAIM_RECIPIENT_REJECTED');\n\n  if (type === 'InterviewApproved') {\n    if (payload.Action !== 'Approve' || !uuid(payload.CandidateId) || !uuid(payload.JobId) ||\n        typeof payload.InvitationUrl !== 'string' || payload.InvitationUrl.length > 8192)\n      throw new Error('INVITATION_CONTRACT_REJECTED');\n    const prefix = run.publicOrigin + '/#interview=';\n    if (!payload.InvitationUrl.startsWith(prefix)) throw new Error('INVITATION_LINK_REJECTED');\n    const encoded = payload.InvitationUrl.slice(prefix.length);\n    if (!/^[a-z0-9%]+$/i.test(encoded)) throw new Error('INVITATION_LINK_REJECTED');\n    let token;\n    try { token = decodeURIComponent(encoded); } catch { throw new Error('INVITATION_LINK_REJECTED'); }\n    const decoded = Buffer.from(token, 'base64');\n    const parts = decoded.toString('utf8').split(':');\n    if (decoded.toString('base64') !== token || parts.length !== 4 ||\n        parts[0] !== payload.InterviewId.replaceAll('-', '').toLowerCase() ||\n        parts[1] !== payload.CandidateId.replaceAll('-', '').toLowerCase() ||\n        !/^[0-9]+$/.test(parts[2]) || !Number.isSafeInteger(Number(parts[2])) ||\n        Number(parts[2]) <= Math.floor(now / 1000) || !/^[a-z0-9_-]{43}$/i.test(parts[3]))\n      throw new Error('INVITATION_LINK_REJECTED');\n  } else {\n    const start = Date.parse(payload.StartTimeUtc), end = Date.parse(payload.EndTimeUtc);\n    const iso = value => typeof value === 'string' &&\n      /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{7}Z$/.test(value);\n    if (payload.Action !== 'Confirm' || !uuid(payload.SlotId) ||\n        !iso(payload.StartTimeUtc) || !iso(payload.EndTimeUtc) ||\n        !Number.isFinite(start) || !Number.isFinite(end) ||\n        new Date(start).toISOString().slice(0, 19) !== payload.StartTimeUtc.slice(0, 19) ||\n        new Date(end).toISOString().slice(0, 19) !== payload.EndTimeUtc.slice(0, 19) ||\n        (effectName === 'calendar_create' &&\n          (start < now + 5 * 60 * 1000 || start > now + 14 * 24 * 60 * 60 * 1000)) ||\n        end - start < 15 * 60 * 1000 || end - start > 2 * 60 * 60 * 1000)\n      throw new Error('BOOKING_CONTRACT_REJECTED');\n    if (effectName !== 'calendar_create') {\n      const calendar = dependencies?.calendar_create;\n      if (calendar?.created !== true || typeof calendar.calendarEventId !== 'string' ||\n          !/^[a-z0-9_-]{1,255}$/i.test(calendar.calendarEventId) ||\n          calendar.calendarEventId.startsWith('fake-') ||\n          calendar.startTimeUtc !== payload.StartTimeUtc ||\n          calendar.endTimeUtc !== payload.EndTimeUtc)\n        throw new Error('CONFIRMED_CALENDAR_DEPENDENCY_REQUIRED');\n    }\n  }\n  return { ...claim, payload, dependency_results: dependencies || {}, testCalendarId: run.testCalendarId };\n};\nreturn [{json:guardScheduledClaim($input.first().json,$('Guard Run Configuration').first().json,'gmail_invitation')}];"
+      },
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "reject-gmail-invitation",
+      "name": "Reject gmail_invitation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        990,
+        -260
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT cvflow_automation.fail_effect($1::uuid,$2::text,$3::uuid,'STAGING_GUARD_REJECTED') AS failed;",
+        "options": {
+          "queryReplacement": "={{ [$('Claim gmail_invitation').first().json.event_id,$('Claim gmail_invitation').first().json.effect_name,$('Claim gmail_invitation').first().json.lease_token] }}"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "uncertain-gmail-invitation",
+      "name": "Uncertain gmail_invitation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1740,
+        -260
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT cvflow_automation.mark_effect_uncertain($1::uuid,$2::text,$3::uuid,'PROVIDER_OR_ACK_OUTCOME_UNCERTAIN') AS uncertain;",
+        "options": {
+          "queryReplacement": "={{ [$('Claim gmail_invitation').first().json.event_id,$('Claim gmail_invitation').first().json.effect_name,$('Claim gmail_invitation').first().json.lease_token] }}"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "check-reject-gmail-invitation",
+      "name": "Check Reject gmail_invitation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1990,
+        -260
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "if($input.first().json.failed!==true) throw new Error('LEDGER_TRANSITION_NOT_ACKNOWLEDGED');\nreturn [{json:{failed:true}}];"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "check-uncertain-gmail-invitation",
+      "name": "Check Uncertain gmail_invitation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1990,
+        -260
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "if($input.first().json.uncertain!==true) throw new Error('LEDGER_TRANSITION_NOT_ACKNOWLEDGED');\nreturn [{json:{uncertain:true}}];"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "complete-gmail-invitation",
+      "name": "Complete gmail_invitation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1740,
+        -420
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT cvflow_automation.complete_effect($1::uuid,$2::text,$3::uuid,$4::text,$5::jsonb) AS completed;",
+        "options": {
+          "queryReplacement": "={{ [$json.event_id,$json.effect_name,$json.lease_token,$json.providerReference,JSON.stringify($json.resultPayload)] }}"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "check-complete-gmail-invitation",
+      "name": "Check Complete gmail_invitation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        -420
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const confirmCompletion = function confirmCompletion(result) {\n  if (result?.completed !== true) throw new Error('LEDGER_COMPLETION_NOT_ACKNOWLEDGED');\n  return { completed: true };\n};\nreturn [{json:confirmCompletion($input.first().json)}];"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "live-gmail-invitation",
+      "name": "LIVE gmail_invitation",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        990,
+        -420
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.payload.RecipientEmail }}",
+        "subject": "Thư mời phỏng vấn · CVFlow",
+        "emailType": "html",
+        "message": "={{ (function renderInterviewEmail(item, effectName) {\n  const p = item?.payload;\n  const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);\n  if (!p || !uuid(p.InterviewId) || !['gmail_invitation', 'gmail_confirmation'].includes(effectName))\n    throw new Error('EMAIL_CONTEXT_REQUIRED');\n  const escape = value => String(value).replace(/[&<>\"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));\n  const reference = p.InterviewId.slice(0, 8).toUpperCase();\n  const invitation = effectName === 'gmail_invitation';\n  const subject = invitation ? 'Thư mời phỏng vấn · CVFlow' : 'Xác nhận lịch phỏng vấn · CVFlow';\n  let intro, content, textContent;\n  if (invitation) {\n    if (p.Action !== 'Approve' || typeof p.InvitationUrl !== 'string' || p.InvitationUrl.length > 8192)\n      throw new Error('EMAIL_INVITATION_REQUIRED');\n    const prefix = 'https://cvflow-staging.onrender.com/#interview=';\n    if (!p.InvitationUrl.startsWith(prefix) || !/^(?:[a-z0-9]|%[a-f0-9]{2})+$/i.test(p.InvitationUrl.slice(prefix.length)))\n      throw new Error('EMAIL_INVITATION_REQUIRED');\n    intro = 'Nhà tuyển dụng mời bạn tham gia buổi phỏng vấn. Hãy chọn một trong các khung giờ được đề xuất để tiếp tục.';\n    content = `<p style=\"margin:0 0 24px;color:#42534a;font-size:15px;line-height:1.7\">Bạn có thể xem các khung giờ còn trống qua liên kết bên dưới. Sau khi bạn chọn và hệ thống ghi nhận thành công, thông tin xác nhận sẽ được gửi trong một email riêng.</p>\n      <table role=\"presentation\" cellspacing=\"0\" cellpadding=\"0\"><tr><td bgcolor=\"#176044\" style=\"border-radius:6px\"><a href=\"${escape(p.InvitationUrl)}\" style=\"display:inline-block;padding:15px 24px;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none\">Chọn khung giờ phỏng vấn →</a></td></tr></table>\n      <p style=\"margin:20px 0 0;font-size:13px;line-height:1.7;color:#56665b\">Liên kết này dành riêng cho bạn. Không chuyển tiếp email hoặc chia sẻ liên kết đặt lịch với người khác.</p>`;\n    textContent = `${intro}\\n\\nChọn khung giờ phỏng vấn: ${p.InvitationUrl}\\n\\nSau khi bạn chọn và hệ thống ghi nhận thành công, thông tin xác nhận sẽ được gửi trong một email riêng.\\nLiên kết dành riêng cho bạn; vui lòng không chuyển tiếp.`;\n  } else {\n    const start = new Date(p.StartTimeUtc), end = new Date(p.EndTimeUtc);\n    if (p.Action !== 'Confirm' || typeof p.StartTimeUtc !== 'string' || typeof p.EndTimeUtc !== 'string' ||\n        !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start ||\n        item.dependency_results?.calendar_create?.created !== true)\n      throw new Error('EMAIL_BOOKING_REQUIRED');\n    // Vietnam is UTC+07. Use standard Date only: expression sandboxes need no Intl/module globals.\n    const zoned = date => new Date(date.getTime() + 7 * 60 * 60 * 1000);\n    const pad = value => String(value).padStart(2, '0');\n    const dateLabel = date => pad(date.getUTCDate()) + '/' + pad(date.getUTCMonth() + 1) + '/' + date.getUTCFullYear();\n    const clock = date => pad(date.getUTCHours()) + ':' + pad(date.getUTCMinutes());\n    const localStart = zoned(start), localEnd = zoned(end);\n    const day = ['Chủ nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'][localStart.getUTCDay()] + ', ' + dateLabel(localStart);\n    const sameDay = dateLabel(localStart) === dateLabel(localEnd);\n    const endTime = clock(localEnd) + (sameDay ? '' : ', ' + dateLabel(localEnd));\n    const time = clock(localStart) + ' – ' + endTime;\n    const minutes = Math.round((end.getTime() - start.getTime()) / 60000);\n    intro = 'Khung giờ bạn chọn đã được ghi nhận. Dưới đây là thông tin buổi phỏng vấn để bạn tiện chuẩn bị.';\n    content = `<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#f0f5ef;border-radius:6px\"><tr><td style=\"padding:22px 24px\">\n      <p style=\"margin:0 0 8px;font-size:14px;color:#42534a\">${escape(day)}</p>\n      <p style=\"margin:0 0 8px;font-size:26px;line-height:1.35;font-weight:bold;color:#1e3f2d\">${escape(time)}</p>\n      <p style=\"margin:0;font-size:13px;color:#42534a\">Giờ Việt Nam (UTC+07:00) · ${minutes} phút</p>\n      </td></tr></table>\n      <h2 style=\"margin:24px 0 8px;font-size:17px;color:#1c2923\">Chuẩn bị cho buổi phỏng vấn</h2>\n      <p style=\"margin:0;font-size:15px;line-height:1.8;color:#42534a\">Vui lòng kiểm tra lại thời gian và chuẩn bị CV cùng các câu hỏi bạn muốn trao đổi. Thông tin địa điểm hoặc đường dẫn tham gia sẽ do nhà tuyển dụng cung cấp qua kênh liên hệ đã thống nhất.</p>`;\n    textContent = `${intro}\\n\\nNgày: ${day}\\nThời gian: ${time}\\nGiờ Việt Nam (UTC+07:00) · ${minutes} phút\\n\\nVui lòng chuẩn bị CV và các câu hỏi muốn trao đổi. Thông tin địa điểm hoặc đường dẫn tham gia sẽ do nhà tuyển dụng cung cấp qua kênh liên hệ đã thống nhất.`;\n  }\n  const html = `<!doctype html><html lang=\"vi\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body style=\"margin:0;padding:0;background:#f6f8f6;font-family:Arial,Helvetica,sans-serif\">\n    <table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#f6f8f6\"><tr><td align=\"center\" style=\"padding:32px 16px\">\n    <table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:620px;background:#ffffff;border:1px solid #e0e7df;border-radius:8px\"><tr><td style=\"padding:30px 24px\">\n      <p style=\"margin:0 0 28px;font-size:21px;font-weight:bold;letter-spacing:-.5px;color:#176044\">CVFlow.</p>\n      <h1 style=\"margin:0 0 20px;font-size:27px;line-height:1.3;color:#1c2923\">${invitation ? 'Hẹn gặp bạn ở buổi phỏng vấn.' : 'Lịch phỏng vấn đã được xác nhận.'}</h1>\n      <p style=\"margin:0 0 14px;font-size:15px;line-height:1.7;color:#42534a\">Chào bạn,</p>\n      <p style=\"margin:0 0 22px;font-size:15px;line-height:1.7;color:#42534a\">${intro}</p>\n      ${content}\n      <p style=\"margin:26px 0 0;font-size:14px;line-height:1.8;color:#42534a\">Nếu cần trao đổi hoặc thay đổi kế hoạch, vui lòng liên hệ nhà tuyển dụng qua kênh đã trao đổi trước đó.</p>\n      <p style=\"margin:22px 0 0;font-size:14px;line-height:1.8;color:#1c2923\">Trân trọng,<br><strong>Bộ phận tuyển dụng qua CVFlow</strong></p>\n      <table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"margin-top:28px;border-top:1px solid #e4e9e2\"><tr><td style=\"padding-top:16px;font-size:12px;line-height:1.7;color:#56665b\">Mã tham chiếu: ${reference}<br>Email được gửi tự động qua CVFlow theo thao tác tuyển dụng đã được phê duyệt.</td></tr></table>\n    </td></tr></table></td></tr></table></body></html>`;\n  return { subject, html, text: `${subject}\\n\\nChào bạn,\\n\\n${textContent}\\n\\nNếu cần thay đổi kế hoạch, vui lòng liên hệ nhà tuyển dụng qua kênh đã trao đổi.\\nTrân trọng,\\nBộ phận tuyển dụng qua CVFlow\\n\\nMã tham chiếu: ${reference}` };\n})($json,\"gmail_invitation\").html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "receipt-gmail-invitation",
+      "name": "Receipt gmail_invitation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1240,
+        -420
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const providerReceipt = function providerReceipt(claim, response) {\n  if (!response || typeof response.id !== 'string' || !/^[a-z0-9_-]{1,255}$/i.test(response.id) || response.id.startsWith('fake-'))\n    throw new Error('PROVIDER_SUCCESS_NOT_CONFIRMED');\n  const calendar = claim.effect_name === 'calendar_create';\n  if (calendar && (response.status !== 'confirmed' ||\n      Date.parse(response.start?.dateTime) !== Date.parse(claim.payload.StartTimeUtc) ||\n      Date.parse(response.end?.dateTime) !== Date.parse(claim.payload.EndTimeUtc)))\n    throw new Error('CALENDAR_RESULT_NOT_CONFIRMED');\n  return { event_id: claim.event_id, effect_name: claim.effect_name, lease_token: claim.lease_token,\n    providerReference: response.id,\n    resultPayload: calendar ? { created: true, calendarEventId: response.id,\n      startTimeUtc: claim.payload.StartTimeUtc, endTimeUtc: claim.payload.EndTimeUtc } : { sent: true } };\n};\nreturn [{json:providerReceipt($('Guard gmail_invitation').first().json,$input.first().json)}];"
+      },
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "route-calendar-create",
+      "name": "Route calendar_create",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        360,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const guardScheduledConfig=function guardScheduledConfig(config, now = Date.now()) {\n  const email = config?.testRecipientEmail;\n  const cutoff = Date.parse(config?.notBeforeAcceptedAtUtc);\n  const canonicalCutoff = typeof config?.notBeforeAcceptedAtUtc === 'string' &&\n    /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$/.test(config.notBeforeAcceptedAtUtc);\n  const calendar = config?.testCalendarId;\n  if (!config || config.automaticStagingEnabled !== true ||\n      config.databaseName !== 'cvflow_automation_staging' ||\n      config.runtimeRole !== 'cvflow_automation_staging_worker' ||\n      config.publicOrigin !== 'https://cvflow-staging.onrender.com' ||\n      config.callbackUrl !== 'https://cvflow-staging.onrender.com/api/webhooks/n8n/interview-events' ||\n      config.callbacksEnabledOnApi !== true ||\n      !canonicalCutoff || !Number.isFinite(cutoff) || cutoff > now + 60_000)\n    throw new Error('AUTOMATIC_STAGING_CONFIGURATION_REJECTED');\n  if (typeof email !== 'string' || email !== email.trim().toLowerCase() || email.length > 254 ||\n      !/^[a-z0-9.!#$%&'*+/=?^`{|}~-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(email) || email.endsWith('.invalid'))\n    throw new Error('STAGING_TEST_RECIPIENT_REJECTED');\n  if (typeof calendar !== 'string' ||\n      !/^[a-z0-9._-]+@group\\.calendar\\.google\\.com$/i.test(calendar) ||\n      calendar === 'primary' || calendar !== calendar.trim())\n    throw new Error('STAGING_TEST_CALENDAR_REJECTED');\n  return config;\n};\nconst routeEffect=function routeEffect(config, effectName, now = Date.now()) {\n  const run = guardScheduledConfig(config, now);\n  if (!['gmail_invitation', 'calendar_create', 'gmail_confirmation', 'cvflow_callback'].includes(effectName))\n    throw new Error('UNSUPPORTED_EFFECT_ROUTE');\n  return [{ json: { ...run, effectName } }];\n};\nreturn routeEffect($input.first().json,'calendar_create');"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "claim-calendar-create",
+      "name": "Claim calendar_create",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        500,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH context AS (SELECT gen_random_uuid() AS lease_token)\nSELECT claim.*, CASE WHEN claim.event_id IS NOT NULL THEN context.lease_token ELSE NULL::uuid END AS lease_token, (claim.event_id IS NOT NULL) AS effect_claimed FROM context\nLEFT JOIN LATERAL cvflow_automation.claim_next_effect_scoped(\n  'calendar_create',\n  CASE WHEN current_database()='cvflow_automation_staging'\n    AND session_user::text='cvflow_automation_staging_worker' THEN context.lease_token ELSE NULL::uuid END,\n  300, $1::timestamptz, $2::text\n) AS claim ON true;",
+        "options": {
+          "queryReplacement": "={{ [$('Guard Run Configuration').first().json.notBeforeAcceptedAtUtc, $('Guard Run Configuration').first().json.testRecipientEmail] }}"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "require-claimed-calendar-create",
+      "name": "Require Claimed calendar_create",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        620,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const claimedItems=function claimedItems(items, effectName) {\n  const expectedType = effectName === 'gmail_invitation' ? 'InterviewApproved' : 'InterviewConfirmed';\n  const uuid = value => typeof value === 'string' &&\n    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);\n  if (!Array.isArray(items) || items.length !== 1 || !items[0]?.json)\n    throw new Error('CLAIM_RESULT_NOT_CONFIRMED');\n  const row = items[0].json;\n  if (row.effect_claimed === true) {\n    if (!uuid(row.event_id) || row.effect_name !== effectName || row.event_type !== expectedType ||\n        typeof row.lease_token !== 'string' || !uuid(row.lease_token) || row.attempt_count !== 1)\n      throw new Error('CLAIM_RESULT_NOT_CONFIRMED');\n    return items;\n  }\n  if (row.effect_claimed !== false ||\n      ['event_id', 'event_type', 'effect_name', 'payload', 'dependency_results', 'attempt_count', 'lease_token']\n        .some(key => row[key] !== null))\n    throw new Error('CLAIM_RESULT_NOT_CONFIRMED');\n  return [];\n};\nreturn claimedItems($input.all(),'calendar_create');"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "guard-calendar-create",
+      "name": "Guard calendar_create",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const guardScheduledConfig=function guardScheduledConfig(config, now = Date.now()) {\n  const email = config?.testRecipientEmail;\n  const cutoff = Date.parse(config?.notBeforeAcceptedAtUtc);\n  const canonicalCutoff = typeof config?.notBeforeAcceptedAtUtc === 'string' &&\n    /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$/.test(config.notBeforeAcceptedAtUtc);\n  const calendar = config?.testCalendarId;\n  if (!config || config.automaticStagingEnabled !== true ||\n      config.databaseName !== 'cvflow_automation_staging' ||\n      config.runtimeRole !== 'cvflow_automation_staging_worker' ||\n      config.publicOrigin !== 'https://cvflow-staging.onrender.com' ||\n      config.callbackUrl !== 'https://cvflow-staging.onrender.com/api/webhooks/n8n/interview-events' ||\n      config.callbacksEnabledOnApi !== true ||\n      !canonicalCutoff || !Number.isFinite(cutoff) || cutoff > now + 60_000)\n    throw new Error('AUTOMATIC_STAGING_CONFIGURATION_REJECTED');\n  if (typeof email !== 'string' || email !== email.trim().toLowerCase() || email.length > 254 ||\n      !/^[a-z0-9.!#$%&'*+/=?^`{|}~-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(email) || email.endsWith('.invalid'))\n    throw new Error('STAGING_TEST_RECIPIENT_REJECTED');\n  if (typeof calendar !== 'string' ||\n      !/^[a-z0-9._-]+@group\\.calendar\\.google\\.com$/i.test(calendar) ||\n      calendar === 'primary' || calendar !== calendar.trim())\n    throw new Error('STAGING_TEST_CALENDAR_REJECTED');\n  return config;\n};\nconst guardScheduledClaim=function guardScheduledClaim(claim, config, effectName, now = Date.now()) {\n  const run = guardScheduledConfig(config, now);\n  const uuid = value => typeof value === 'string' &&\n    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);\n  const type = effectName === 'gmail_invitation' ? 'InterviewApproved' : 'InterviewConfirmed';\n  if (!claim || !uuid(claim.event_id) || !uuid(claim.lease_token) ||\n      claim.effect_name !== effectName || claim.event_type !== type || claim.attempt_count !== 1)\n    throw new Error('CLAIM_IDENTITY_REJECTED');\n  let payload, dependencies;\n  try {\n    payload = typeof claim.payload === 'string' ? JSON.parse(claim.payload) : claim.payload;\n    dependencies = typeof claim.dependency_results === 'string' ? JSON.parse(claim.dependency_results) : claim.dependency_results;\n  } catch { throw new Error('CLAIM_JSON_REJECTED'); }\n  if (!payload || typeof payload !== 'object' || Array.isArray(payload))\n    throw new Error('CLAIM_PAYLOAD_NOT_OBJECT');\n  if (!uuid(payload.InterviewId)) throw new Error('CLAIM_INTERVIEW_ID_REJECTED');\n  if (typeof payload.RecipientEmail !== 'string' ||\n      payload.RecipientEmail !== run.testRecipientEmail)\n    throw new Error('CLAIM_RECIPIENT_REJECTED');\n\n  if (type === 'InterviewApproved') {\n    if (payload.Action !== 'Approve' || !uuid(payload.CandidateId) || !uuid(payload.JobId) ||\n        typeof payload.InvitationUrl !== 'string' || payload.InvitationUrl.length > 8192)\n      throw new Error('INVITATION_CONTRACT_REJECTED');\n    const prefix = run.publicOrigin + '/#interview=';\n    if (!payload.InvitationUrl.startsWith(prefix)) throw new Error('INVITATION_LINK_REJECTED');\n    const encoded = payload.InvitationUrl.slice(prefix.length);\n    if (!/^[a-z0-9%]+$/i.test(encoded)) throw new Error('INVITATION_LINK_REJECTED');\n    let token;\n    try { token = decodeURIComponent(encoded); } catch { throw new Error('INVITATION_LINK_REJECTED'); }\n    const decoded = Buffer.from(token, 'base64');\n    const parts = decoded.toString('utf8').split(':');\n    if (decoded.toString('base64') !== token || parts.length !== 4 ||\n        parts[0] !== payload.InterviewId.replaceAll('-', '').toLowerCase() ||\n        parts[1] !== payload.CandidateId.replaceAll('-', '').toLowerCase() ||\n        !/^[0-9]+$/.test(parts[2]) || !Number.isSafeInteger(Number(parts[2])) ||\n        Number(parts[2]) <= Math.floor(now / 1000) || !/^[a-z0-9_-]{43}$/i.test(parts[3]))\n      throw new Error('INVITATION_LINK_REJECTED');\n  } else {\n    const start = Date.parse(payload.StartTimeUtc), end = Date.parse(payload.EndTimeUtc);\n    const iso = value => typeof value === 'string' &&\n      /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{7}Z$/.test(value);\n    if (payload.Action !== 'Confirm' || !uuid(payload.SlotId) ||\n        !iso(payload.StartTimeUtc) || !iso(payload.EndTimeUtc) ||\n        !Number.isFinite(start) || !Number.isFinite(end) ||\n        new Date(start).toISOString().slice(0, 19) !== payload.StartTimeUtc.slice(0, 19) ||\n        new Date(end).toISOString().slice(0, 19) !== payload.EndTimeUtc.slice(0, 19) ||\n        (effectName === 'calendar_create' &&\n          (start < now + 5 * 60 * 1000 || start > now + 14 * 24 * 60 * 60 * 1000)) ||\n        end - start < 15 * 60 * 1000 || end - start > 2 * 60 * 60 * 1000)\n      throw new Error('BOOKING_CONTRACT_REJECTED');\n    if (effectName !== 'calendar_create') {\n      const calendar = dependencies?.calendar_create;\n      if (calendar?.created !== true || typeof calendar.calendarEventId !== 'string' ||\n          !/^[a-z0-9_-]{1,255}$/i.test(calendar.calendarEventId) ||\n          calendar.calendarEventId.startsWith('fake-') ||\n          calendar.startTimeUtc !== payload.StartTimeUtc ||\n          calendar.endTimeUtc !== payload.EndTimeUtc)\n        throw new Error('CONFIRMED_CALENDAR_DEPENDENCY_REQUIRED');\n    }\n  }\n  return { ...claim, payload, dependency_results: dependencies || {}, testCalendarId: run.testCalendarId };\n};\nreturn [{json:guardScheduledClaim($input.first().json,$('Guard Run Configuration').first().json,'calendar_create')}];"
+      },
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "reject-calendar-create",
+      "name": "Reject calendar_create",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        990,
+        160
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT cvflow_automation.fail_effect($1::uuid,$2::text,$3::uuid,'STAGING_GUARD_REJECTED') AS failed;",
+        "options": {
+          "queryReplacement": "={{ [$('Claim calendar_create').first().json.event_id,$('Claim calendar_create').first().json.effect_name,$('Claim calendar_create').first().json.lease_token] }}"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "uncertain-calendar-create",
+      "name": "Uncertain calendar_create",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1740,
+        160
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT cvflow_automation.mark_effect_uncertain($1::uuid,$2::text,$3::uuid,'PROVIDER_OR_ACK_OUTCOME_UNCERTAIN') AS uncertain;",
+        "options": {
+          "queryReplacement": "={{ [$('Claim calendar_create').first().json.event_id,$('Claim calendar_create').first().json.effect_name,$('Claim calendar_create').first().json.lease_token] }}"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "check-reject-calendar-create",
+      "name": "Check Reject calendar_create",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1990,
+        160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "if($input.first().json.failed!==true) throw new Error('LEDGER_TRANSITION_NOT_ACKNOWLEDGED');\nreturn [{json:{failed:true}}];"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "check-uncertain-calendar-create",
+      "name": "Check Uncertain calendar_create",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1990,
+        160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "if($input.first().json.uncertain!==true) throw new Error('LEDGER_TRANSITION_NOT_ACKNOWLEDGED');\nreturn [{json:{uncertain:true}}];"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "complete-calendar-create",
+      "name": "Complete calendar_create",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1740,
+        0
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT cvflow_automation.complete_effect($1::uuid,$2::text,$3::uuid,$4::text,$5::jsonb) AS completed;",
+        "options": {
+          "queryReplacement": "={{ [$json.event_id,$json.effect_name,$json.lease_token,$json.providerReference,JSON.stringify($json.resultPayload)] }}"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "check-complete-calendar-create",
+      "name": "Check Complete calendar_create",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const confirmCompletion = function confirmCompletion(result) {\n  if (result?.completed !== true) throw new Error('LEDGER_COMPLETION_NOT_ACKNOWLEDGED');\n  return { completed: true };\n};\nreturn [{json:confirmCompletion($input.first().json)}];"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "live-calendar-create",
+      "name": "LIVE calendar_create",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        990,
+        0
+      ],
+      "parameters": {
+        "resource": "event",
+        "operation": "create",
+        "calendar": {
+          "__rl": true,
+          "value": "={{ $json.testCalendarId }}",
+          "mode": "id"
+        },
+        "start": "={{ $json.payload.StartTimeUtc }}",
+        "end": "={{ $json.payload.EndTimeUtc }}",
+        "useDefaultReminders": false,
+        "additionalFields": {
+          "sendUpdates": "none",
+          "summary": "[CVFlow STAGING TEST] Synthetic interview",
+          "description": "={{ \"Synthetic staging rehearsal only. Interview: \" + $json.payload.InterviewId }}"
+        }
+      },
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "receipt-calendar-create",
+      "name": "Receipt calendar_create",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const providerReceipt = function providerReceipt(claim, response) {\n  if (!response || typeof response.id !== 'string' || !/^[a-z0-9_-]{1,255}$/i.test(response.id) || response.id.startsWith('fake-'))\n    throw new Error('PROVIDER_SUCCESS_NOT_CONFIRMED');\n  const calendar = claim.effect_name === 'calendar_create';\n  if (calendar && (response.status !== 'confirmed' ||\n      Date.parse(response.start?.dateTime) !== Date.parse(claim.payload.StartTimeUtc) ||\n      Date.parse(response.end?.dateTime) !== Date.parse(claim.payload.EndTimeUtc)))\n    throw new Error('CALENDAR_RESULT_NOT_CONFIRMED');\n  return { event_id: claim.event_id, effect_name: claim.effect_name, lease_token: claim.lease_token,\n    providerReference: response.id,\n    resultPayload: calendar ? { created: true, calendarEventId: response.id,\n      startTimeUtc: claim.payload.StartTimeUtc, endTimeUtc: claim.payload.EndTimeUtc } : { sent: true } };\n};\nreturn [{json:providerReceipt($('Guard calendar_create').first().json,$input.first().json)}];"
+      },
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "route-gmail-confirmation",
+      "name": "Route gmail_confirmation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        360,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const guardScheduledConfig=function guardScheduledConfig(config, now = Date.now()) {\n  const email = config?.testRecipientEmail;\n  const cutoff = Date.parse(config?.notBeforeAcceptedAtUtc);\n  const canonicalCutoff = typeof config?.notBeforeAcceptedAtUtc === 'string' &&\n    /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$/.test(config.notBeforeAcceptedAtUtc);\n  const calendar = config?.testCalendarId;\n  if (!config || config.automaticStagingEnabled !== true ||\n      config.databaseName !== 'cvflow_automation_staging' ||\n      config.runtimeRole !== 'cvflow_automation_staging_worker' ||\n      config.publicOrigin !== 'https://cvflow-staging.onrender.com' ||\n      config.callbackUrl !== 'https://cvflow-staging.onrender.com/api/webhooks/n8n/interview-events' ||\n      config.callbacksEnabledOnApi !== true ||\n      !canonicalCutoff || !Number.isFinite(cutoff) || cutoff > now + 60_000)\n    throw new Error('AUTOMATIC_STAGING_CONFIGURATION_REJECTED');\n  if (typeof email !== 'string' || email !== email.trim().toLowerCase() || email.length > 254 ||\n      !/^[a-z0-9.!#$%&'*+/=?^`{|}~-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(email) || email.endsWith('.invalid'))\n    throw new Error('STAGING_TEST_RECIPIENT_REJECTED');\n  if (typeof calendar !== 'string' ||\n      !/^[a-z0-9._-]+@group\\.calendar\\.google\\.com$/i.test(calendar) ||\n      calendar === 'primary' || calendar !== calendar.trim())\n    throw new Error('STAGING_TEST_CALENDAR_REJECTED');\n  return config;\n};\nconst routeEffect=function routeEffect(config, effectName, now = Date.now()) {\n  const run = guardScheduledConfig(config, now);\n  if (!['gmail_invitation', 'calendar_create', 'gmail_confirmation', 'cvflow_callback'].includes(effectName))\n    throw new Error('UNSUPPORTED_EFFECT_ROUTE');\n  return [{ json: { ...run, effectName } }];\n};\nreturn routeEffect($input.first().json,'gmail_confirmation');"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "claim-gmail-confirmation",
+      "name": "Claim gmail_confirmation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        500,
+        320
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH context AS (SELECT gen_random_uuid() AS lease_token)\nSELECT claim.*, CASE WHEN claim.event_id IS NOT NULL THEN context.lease_token ELSE NULL::uuid END AS lease_token, (claim.event_id IS NOT NULL) AS effect_claimed FROM context\nLEFT JOIN LATERAL cvflow_automation.claim_next_effect_scoped(\n  'gmail_confirmation',\n  CASE WHEN current_database()='cvflow_automation_staging'\n    AND session_user::text='cvflow_automation_staging_worker' THEN context.lease_token ELSE NULL::uuid END,\n  300, $1::timestamptz, $2::text\n) AS claim ON true;",
+        "options": {
+          "queryReplacement": "={{ [$('Guard Run Configuration').first().json.notBeforeAcceptedAtUtc, $('Guard Run Configuration').first().json.testRecipientEmail] }}"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "require-claimed-gmail-confirmation",
+      "name": "Require Claimed gmail_confirmation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        620,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const claimedItems=function claimedItems(items, effectName) {\n  const expectedType = effectName === 'gmail_invitation' ? 'InterviewApproved' : 'InterviewConfirmed';\n  const uuid = value => typeof value === 'string' &&\n    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);\n  if (!Array.isArray(items) || items.length !== 1 || !items[0]?.json)\n    throw new Error('CLAIM_RESULT_NOT_CONFIRMED');\n  const row = items[0].json;\n  if (row.effect_claimed === true) {\n    if (!uuid(row.event_id) || row.effect_name !== effectName || row.event_type !== expectedType ||\n        typeof row.lease_token !== 'string' || !uuid(row.lease_token) || row.attempt_count !== 1)\n      throw new Error('CLAIM_RESULT_NOT_CONFIRMED');\n    return items;\n  }\n  if (row.effect_claimed !== false ||\n      ['event_id', 'event_type', 'effect_name', 'payload', 'dependency_results', 'attempt_count', 'lease_token']\n        .some(key => row[key] !== null))\n    throw new Error('CLAIM_RESULT_NOT_CONFIRMED');\n  return [];\n};\nreturn claimedItems($input.all(),'gmail_confirmation');"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "guard-gmail-confirmation",
+      "name": "Guard gmail_confirmation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const guardScheduledConfig=function guardScheduledConfig(config, now = Date.now()) {\n  const email = config?.testRecipientEmail;\n  const cutoff = Date.parse(config?.notBeforeAcceptedAtUtc);\n  const canonicalCutoff = typeof config?.notBeforeAcceptedAtUtc === 'string' &&\n    /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$/.test(config.notBeforeAcceptedAtUtc);\n  const calendar = config?.testCalendarId;\n  if (!config || config.automaticStagingEnabled !== true ||\n      config.databaseName !== 'cvflow_automation_staging' ||\n      config.runtimeRole !== 'cvflow_automation_staging_worker' ||\n      config.publicOrigin !== 'https://cvflow-staging.onrender.com' ||\n      config.callbackUrl !== 'https://cvflow-staging.onrender.com/api/webhooks/n8n/interview-events' ||\n      config.callbacksEnabledOnApi !== true ||\n      !canonicalCutoff || !Number.isFinite(cutoff) || cutoff > now + 60_000)\n    throw new Error('AUTOMATIC_STAGING_CONFIGURATION_REJECTED');\n  if (typeof email !== 'string' || email !== email.trim().toLowerCase() || email.length > 254 ||\n      !/^[a-z0-9.!#$%&'*+/=?^`{|}~-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(email) || email.endsWith('.invalid'))\n    throw new Error('STAGING_TEST_RECIPIENT_REJECTED');\n  if (typeof calendar !== 'string' ||\n      !/^[a-z0-9._-]+@group\\.calendar\\.google\\.com$/i.test(calendar) ||\n      calendar === 'primary' || calendar !== calendar.trim())\n    throw new Error('STAGING_TEST_CALENDAR_REJECTED');\n  return config;\n};\nconst guardScheduledClaim=function guardScheduledClaim(claim, config, effectName, now = Date.now()) {\n  const run = guardScheduledConfig(config, now);\n  const uuid = value => typeof value === 'string' &&\n    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);\n  const type = effectName === 'gmail_invitation' ? 'InterviewApproved' : 'InterviewConfirmed';\n  if (!claim || !uuid(claim.event_id) || !uuid(claim.lease_token) ||\n      claim.effect_name !== effectName || claim.event_type !== type || claim.attempt_count !== 1)\n    throw new Error('CLAIM_IDENTITY_REJECTED');\n  let payload, dependencies;\n  try {\n    payload = typeof claim.payload === 'string' ? JSON.parse(claim.payload) : claim.payload;\n    dependencies = typeof claim.dependency_results === 'string' ? JSON.parse(claim.dependency_results) : claim.dependency_results;\n  } catch { throw new Error('CLAIM_JSON_REJECTED'); }\n  if (!payload || typeof payload !== 'object' || Array.isArray(payload))\n    throw new Error('CLAIM_PAYLOAD_NOT_OBJECT');\n  if (!uuid(payload.InterviewId)) throw new Error('CLAIM_INTERVIEW_ID_REJECTED');\n  if (typeof payload.RecipientEmail !== 'string' ||\n      payload.RecipientEmail !== run.testRecipientEmail)\n    throw new Error('CLAIM_RECIPIENT_REJECTED');\n\n  if (type === 'InterviewApproved') {\n    if (payload.Action !== 'Approve' || !uuid(payload.CandidateId) || !uuid(payload.JobId) ||\n        typeof payload.InvitationUrl !== 'string' || payload.InvitationUrl.length > 8192)\n      throw new Error('INVITATION_CONTRACT_REJECTED');\n    const prefix = run.publicOrigin + '/#interview=';\n    if (!payload.InvitationUrl.startsWith(prefix)) throw new Error('INVITATION_LINK_REJECTED');\n    const encoded = payload.InvitationUrl.slice(prefix.length);\n    if (!/^[a-z0-9%]+$/i.test(encoded)) throw new Error('INVITATION_LINK_REJECTED');\n    let token;\n    try { token = decodeURIComponent(encoded); } catch { throw new Error('INVITATION_LINK_REJECTED'); }\n    const decoded = Buffer.from(token, 'base64');\n    const parts = decoded.toString('utf8').split(':');\n    if (decoded.toString('base64') !== token || parts.length !== 4 ||\n        parts[0] !== payload.InterviewId.replaceAll('-', '').toLowerCase() ||\n        parts[1] !== payload.CandidateId.replaceAll('-', '').toLowerCase() ||\n        !/^[0-9]+$/.test(parts[2]) || !Number.isSafeInteger(Number(parts[2])) ||\n        Number(parts[2]) <= Math.floor(now / 1000) || !/^[a-z0-9_-]{43}$/i.test(parts[3]))\n      throw new Error('INVITATION_LINK_REJECTED');\n  } else {\n    const start = Date.parse(payload.StartTimeUtc), end = Date.parse(payload.EndTimeUtc);\n    const iso = value => typeof value === 'string' &&\n      /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{7}Z$/.test(value);\n    if (payload.Action !== 'Confirm' || !uuid(payload.SlotId) ||\n        !iso(payload.StartTimeUtc) || !iso(payload.EndTimeUtc) ||\n        !Number.isFinite(start) || !Number.isFinite(end) ||\n        new Date(start).toISOString().slice(0, 19) !== payload.StartTimeUtc.slice(0, 19) ||\n        new Date(end).toISOString().slice(0, 19) !== payload.EndTimeUtc.slice(0, 19) ||\n        (effectName === 'calendar_create' &&\n          (start < now + 5 * 60 * 1000 || start > now + 14 * 24 * 60 * 60 * 1000)) ||\n        end - start < 15 * 60 * 1000 || end - start > 2 * 60 * 60 * 1000)\n      throw new Error('BOOKING_CONTRACT_REJECTED');\n    if (effectName !== 'calendar_create') {\n      const calendar = dependencies?.calendar_create;\n      if (calendar?.created !== true || typeof calendar.calendarEventId !== 'string' ||\n          !/^[a-z0-9_-]{1,255}$/i.test(calendar.calendarEventId) ||\n          calendar.calendarEventId.startsWith('fake-') ||\n          calendar.startTimeUtc !== payload.StartTimeUtc ||\n          calendar.endTimeUtc !== payload.EndTimeUtc)\n        throw new Error('CONFIRMED_CALENDAR_DEPENDENCY_REQUIRED');\n    }\n  }\n  return { ...claim, payload, dependency_results: dependencies || {}, testCalendarId: run.testCalendarId };\n};\nreturn [{json:guardScheduledClaim($input.first().json,$('Guard Run Configuration').first().json,'gmail_confirmation')}];"
+      },
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "reject-gmail-confirmation",
+      "name": "Reject gmail_confirmation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        990,
+        480
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT cvflow_automation.fail_effect($1::uuid,$2::text,$3::uuid,'STAGING_GUARD_REJECTED') AS failed;",
+        "options": {
+          "queryReplacement": "={{ [$('Claim gmail_confirmation').first().json.event_id,$('Claim gmail_confirmation').first().json.effect_name,$('Claim gmail_confirmation').first().json.lease_token] }}"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "uncertain-gmail-confirmation",
+      "name": "Uncertain gmail_confirmation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1740,
+        480
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT cvflow_automation.mark_effect_uncertain($1::uuid,$2::text,$3::uuid,'PROVIDER_OR_ACK_OUTCOME_UNCERTAIN') AS uncertain;",
+        "options": {
+          "queryReplacement": "={{ [$('Claim gmail_confirmation').first().json.event_id,$('Claim gmail_confirmation').first().json.effect_name,$('Claim gmail_confirmation').first().json.lease_token] }}"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "check-reject-gmail-confirmation",
+      "name": "Check Reject gmail_confirmation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1990,
+        480
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "if($input.first().json.failed!==true) throw new Error('LEDGER_TRANSITION_NOT_ACKNOWLEDGED');\nreturn [{json:{failed:true}}];"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "check-uncertain-gmail-confirmation",
+      "name": "Check Uncertain gmail_confirmation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1990,
+        480
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "if($input.first().json.uncertain!==true) throw new Error('LEDGER_TRANSITION_NOT_ACKNOWLEDGED');\nreturn [{json:{uncertain:true}}];"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "complete-gmail-confirmation",
+      "name": "Complete gmail_confirmation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1740,
+        320
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT cvflow_automation.complete_effect($1::uuid,$2::text,$3::uuid,$4::text,$5::jsonb) AS completed;",
+        "options": {
+          "queryReplacement": "={{ [$json.event_id,$json.effect_name,$json.lease_token,$json.providerReference,JSON.stringify($json.resultPayload)] }}"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "check-complete-gmail-confirmation",
+      "name": "Check Complete gmail_confirmation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const confirmCompletion = function confirmCompletion(result) {\n  if (result?.completed !== true) throw new Error('LEDGER_COMPLETION_NOT_ACKNOWLEDGED');\n  return { completed: true };\n};\nreturn [{json:confirmCompletion($input.first().json)}];"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "live-gmail-confirmation",
+      "name": "LIVE gmail_confirmation",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        990,
+        320
+      ],
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.payload.RecipientEmail }}",
+        "subject": "Xác nhận lịch phỏng vấn · CVFlow",
+        "emailType": "html",
+        "message": "={{ (function renderInterviewEmail(item, effectName) {\n  const p = item?.payload;\n  const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);\n  if (!p || !uuid(p.InterviewId) || !['gmail_invitation', 'gmail_confirmation'].includes(effectName))\n    throw new Error('EMAIL_CONTEXT_REQUIRED');\n  const escape = value => String(value).replace(/[&<>\"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));\n  const reference = p.InterviewId.slice(0, 8).toUpperCase();\n  const invitation = effectName === 'gmail_invitation';\n  const subject = invitation ? 'Thư mời phỏng vấn · CVFlow' : 'Xác nhận lịch phỏng vấn · CVFlow';\n  let intro, content, textContent;\n  if (invitation) {\n    if (p.Action !== 'Approve' || typeof p.InvitationUrl !== 'string' || p.InvitationUrl.length > 8192)\n      throw new Error('EMAIL_INVITATION_REQUIRED');\n    const prefix = 'https://cvflow-staging.onrender.com/#interview=';\n    if (!p.InvitationUrl.startsWith(prefix) || !/^(?:[a-z0-9]|%[a-f0-9]{2})+$/i.test(p.InvitationUrl.slice(prefix.length)))\n      throw new Error('EMAIL_INVITATION_REQUIRED');\n    intro = 'Nhà tuyển dụng mời bạn tham gia buổi phỏng vấn. Hãy chọn một trong các khung giờ được đề xuất để tiếp tục.';\n    content = `<p style=\"margin:0 0 24px;color:#42534a;font-size:15px;line-height:1.7\">Bạn có thể xem các khung giờ còn trống qua liên kết bên dưới. Sau khi bạn chọn và hệ thống ghi nhận thành công, thông tin xác nhận sẽ được gửi trong một email riêng.</p>\n      <table role=\"presentation\" cellspacing=\"0\" cellpadding=\"0\"><tr><td bgcolor=\"#176044\" style=\"border-radius:6px\"><a href=\"${escape(p.InvitationUrl)}\" style=\"display:inline-block;padding:15px 24px;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none\">Chọn khung giờ phỏng vấn →</a></td></tr></table>\n      <p style=\"margin:20px 0 0;font-size:13px;line-height:1.7;color:#56665b\">Liên kết này dành riêng cho bạn. Không chuyển tiếp email hoặc chia sẻ liên kết đặt lịch với người khác.</p>`;\n    textContent = `${intro}\\n\\nChọn khung giờ phỏng vấn: ${p.InvitationUrl}\\n\\nSau khi bạn chọn và hệ thống ghi nhận thành công, thông tin xác nhận sẽ được gửi trong một email riêng.\\nLiên kết dành riêng cho bạn; vui lòng không chuyển tiếp.`;\n  } else {\n    const start = new Date(p.StartTimeUtc), end = new Date(p.EndTimeUtc);\n    if (p.Action !== 'Confirm' || typeof p.StartTimeUtc !== 'string' || typeof p.EndTimeUtc !== 'string' ||\n        !Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start ||\n        item.dependency_results?.calendar_create?.created !== true)\n      throw new Error('EMAIL_BOOKING_REQUIRED');\n    // Vietnam is UTC+07. Use standard Date only: expression sandboxes need no Intl/module globals.\n    const zoned = date => new Date(date.getTime() + 7 * 60 * 60 * 1000);\n    const pad = value => String(value).padStart(2, '0');\n    const dateLabel = date => pad(date.getUTCDate()) + '/' + pad(date.getUTCMonth() + 1) + '/' + date.getUTCFullYear();\n    const clock = date => pad(date.getUTCHours()) + ':' + pad(date.getUTCMinutes());\n    const localStart = zoned(start), localEnd = zoned(end);\n    const day = ['Chủ nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'][localStart.getUTCDay()] + ', ' + dateLabel(localStart);\n    const sameDay = dateLabel(localStart) === dateLabel(localEnd);\n    const endTime = clock(localEnd) + (sameDay ? '' : ', ' + dateLabel(localEnd));\n    const time = clock(localStart) + ' – ' + endTime;\n    const minutes = Math.round((end.getTime() - start.getTime()) / 60000);\n    intro = 'Khung giờ bạn chọn đã được ghi nhận. Dưới đây là thông tin buổi phỏng vấn để bạn tiện chuẩn bị.';\n    content = `<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#f0f5ef;border-radius:6px\"><tr><td style=\"padding:22px 24px\">\n      <p style=\"margin:0 0 8px;font-size:14px;color:#42534a\">${escape(day)}</p>\n      <p style=\"margin:0 0 8px;font-size:26px;line-height:1.35;font-weight:bold;color:#1e3f2d\">${escape(time)}</p>\n      <p style=\"margin:0;font-size:13px;color:#42534a\">Giờ Việt Nam (UTC+07:00) · ${minutes} phút</p>\n      </td></tr></table>\n      <h2 style=\"margin:24px 0 8px;font-size:17px;color:#1c2923\">Chuẩn bị cho buổi phỏng vấn</h2>\n      <p style=\"margin:0;font-size:15px;line-height:1.8;color:#42534a\">Vui lòng kiểm tra lại thời gian và chuẩn bị CV cùng các câu hỏi bạn muốn trao đổi. Thông tin địa điểm hoặc đường dẫn tham gia sẽ do nhà tuyển dụng cung cấp qua kênh liên hệ đã thống nhất.</p>`;\n    textContent = `${intro}\\n\\nNgày: ${day}\\nThời gian: ${time}\\nGiờ Việt Nam (UTC+07:00) · ${minutes} phút\\n\\nVui lòng chuẩn bị CV và các câu hỏi muốn trao đổi. Thông tin địa điểm hoặc đường dẫn tham gia sẽ do nhà tuyển dụng cung cấp qua kênh liên hệ đã thống nhất.`;\n  }\n  const html = `<!doctype html><html lang=\"vi\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body style=\"margin:0;padding:0;background:#f6f8f6;font-family:Arial,Helvetica,sans-serif\">\n    <table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#f6f8f6\"><tr><td align=\"center\" style=\"padding:32px 16px\">\n    <table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:620px;background:#ffffff;border:1px solid #e0e7df;border-radius:8px\"><tr><td style=\"padding:30px 24px\">\n      <p style=\"margin:0 0 28px;font-size:21px;font-weight:bold;letter-spacing:-.5px;color:#176044\">CVFlow.</p>\n      <h1 style=\"margin:0 0 20px;font-size:27px;line-height:1.3;color:#1c2923\">${invitation ? 'Hẹn gặp bạn ở buổi phỏng vấn.' : 'Lịch phỏng vấn đã được xác nhận.'}</h1>\n      <p style=\"margin:0 0 14px;font-size:15px;line-height:1.7;color:#42534a\">Chào bạn,</p>\n      <p style=\"margin:0 0 22px;font-size:15px;line-height:1.7;color:#42534a\">${intro}</p>\n      ${content}\n      <p style=\"margin:26px 0 0;font-size:14px;line-height:1.8;color:#42534a\">Nếu cần trao đổi hoặc thay đổi kế hoạch, vui lòng liên hệ nhà tuyển dụng qua kênh đã trao đổi trước đó.</p>\n      <p style=\"margin:22px 0 0;font-size:14px;line-height:1.8;color:#1c2923\">Trân trọng,<br><strong>Bộ phận tuyển dụng qua CVFlow</strong></p>\n      <table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"margin-top:28px;border-top:1px solid #e4e9e2\"><tr><td style=\"padding-top:16px;font-size:12px;line-height:1.7;color:#56665b\">Mã tham chiếu: ${reference}<br>Email được gửi tự động qua CVFlow theo thao tác tuyển dụng đã được phê duyệt.</td></tr></table>\n    </td></tr></table></td></tr></table></body></html>`;\n  return { subject, html, text: `${subject}\\n\\nChào bạn,\\n\\n${textContent}\\n\\nNếu cần thay đổi kế hoạch, vui lòng liên hệ nhà tuyển dụng qua kênh đã trao đổi.\\nTrân trọng,\\nBộ phận tuyển dụng qua CVFlow\\n\\nMã tham chiếu: ${reference}` };\n})($json,\"gmail_confirmation\").html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "receipt-gmail-confirmation",
+      "name": "Receipt gmail_confirmation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1240,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const providerReceipt = function providerReceipt(claim, response) {\n  if (!response || typeof response.id !== 'string' || !/^[a-z0-9_-]{1,255}$/i.test(response.id) || response.id.startsWith('fake-'))\n    throw new Error('PROVIDER_SUCCESS_NOT_CONFIRMED');\n  const calendar = claim.effect_name === 'calendar_create';\n  if (calendar && (response.status !== 'confirmed' ||\n      Date.parse(response.start?.dateTime) !== Date.parse(claim.payload.StartTimeUtc) ||\n      Date.parse(response.end?.dateTime) !== Date.parse(claim.payload.EndTimeUtc)))\n    throw new Error('CALENDAR_RESULT_NOT_CONFIRMED');\n  return { event_id: claim.event_id, effect_name: claim.effect_name, lease_token: claim.lease_token,\n    providerReference: response.id,\n    resultPayload: calendar ? { created: true, calendarEventId: response.id,\n      startTimeUtc: claim.payload.StartTimeUtc, endTimeUtc: claim.payload.EndTimeUtc } : { sent: true } };\n};\nreturn [{json:providerReceipt($('Guard gmail_confirmation').first().json,$input.first().json)}];"
+      },
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "route-cvflow-callback",
+      "name": "Route cvflow_callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        360,
+        680
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const guardScheduledConfig=function guardScheduledConfig(config, now = Date.now()) {\n  const email = config?.testRecipientEmail;\n  const cutoff = Date.parse(config?.notBeforeAcceptedAtUtc);\n  const canonicalCutoff = typeof config?.notBeforeAcceptedAtUtc === 'string' &&\n    /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$/.test(config.notBeforeAcceptedAtUtc);\n  const calendar = config?.testCalendarId;\n  if (!config || config.automaticStagingEnabled !== true ||\n      config.databaseName !== 'cvflow_automation_staging' ||\n      config.runtimeRole !== 'cvflow_automation_staging_worker' ||\n      config.publicOrigin !== 'https://cvflow-staging.onrender.com' ||\n      config.callbackUrl !== 'https://cvflow-staging.onrender.com/api/webhooks/n8n/interview-events' ||\n      config.callbacksEnabledOnApi !== true ||\n      !canonicalCutoff || !Number.isFinite(cutoff) || cutoff > now + 60_000)\n    throw new Error('AUTOMATIC_STAGING_CONFIGURATION_REJECTED');\n  if (typeof email !== 'string' || email !== email.trim().toLowerCase() || email.length > 254 ||\n      !/^[a-z0-9.!#$%&'*+/=?^`{|}~-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(email) || email.endsWith('.invalid'))\n    throw new Error('STAGING_TEST_RECIPIENT_REJECTED');\n  if (typeof calendar !== 'string' ||\n      !/^[a-z0-9._-]+@group\\.calendar\\.google\\.com$/i.test(calendar) ||\n      calendar === 'primary' || calendar !== calendar.trim())\n    throw new Error('STAGING_TEST_CALENDAR_REJECTED');\n  return config;\n};\nconst routeEffect=function routeEffect(config, effectName, now = Date.now()) {\n  const run = guardScheduledConfig(config, now);\n  if (!['gmail_invitation', 'calendar_create', 'gmail_confirmation', 'cvflow_callback'].includes(effectName))\n    throw new Error('UNSUPPORTED_EFFECT_ROUTE');\n  return [{ json: { ...run, effectName } }];\n};\nreturn routeEffect($input.first().json,'cvflow_callback');"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "claim-cvflow-callback",
+      "name": "Claim cvflow_callback",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        500,
+        680
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH context AS (SELECT gen_random_uuid() AS lease_token)\nSELECT claim.*, CASE WHEN claim.event_id IS NOT NULL THEN context.lease_token ELSE NULL::uuid END AS lease_token, (claim.event_id IS NOT NULL) AS effect_claimed FROM context\nLEFT JOIN LATERAL cvflow_automation.claim_next_effect_scoped(\n  'cvflow_callback',\n  CASE WHEN current_database()='cvflow_automation_staging'\n    AND session_user::text='cvflow_automation_staging_worker' THEN context.lease_token ELSE NULL::uuid END,\n  300, $1::timestamptz, $2::text\n) AS claim ON true;",
+        "options": {
+          "queryReplacement": "={{ [$('Guard Run Configuration').first().json.notBeforeAcceptedAtUtc, $('Guard Run Configuration').first().json.testRecipientEmail] }}"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "require-claimed-cvflow-callback",
+      "name": "Require Claimed cvflow_callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        620,
+        680
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const claimedItems=function claimedItems(items, effectName) {\n  const expectedType = effectName === 'gmail_invitation' ? 'InterviewApproved' : 'InterviewConfirmed';\n  const uuid = value => typeof value === 'string' &&\n    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);\n  if (!Array.isArray(items) || items.length !== 1 || !items[0]?.json)\n    throw new Error('CLAIM_RESULT_NOT_CONFIRMED');\n  const row = items[0].json;\n  if (row.effect_claimed === true) {\n    if (!uuid(row.event_id) || row.effect_name !== effectName || row.event_type !== expectedType ||\n        typeof row.lease_token !== 'string' || !uuid(row.lease_token) || row.attempt_count !== 1)\n      throw new Error('CLAIM_RESULT_NOT_CONFIRMED');\n    return items;\n  }\n  if (row.effect_claimed !== false ||\n      ['event_id', 'event_type', 'effect_name', 'payload', 'dependency_results', 'attempt_count', 'lease_token']\n        .some(key => row[key] !== null))\n    throw new Error('CLAIM_RESULT_NOT_CONFIRMED');\n  return [];\n};\nreturn claimedItems($input.all(),'cvflow_callback');"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "guard-cvflow-callback",
+      "name": "Guard cvflow_callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        680
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const guardScheduledConfig=function guardScheduledConfig(config, now = Date.now()) {\n  const email = config?.testRecipientEmail;\n  const cutoff = Date.parse(config?.notBeforeAcceptedAtUtc);\n  const canonicalCutoff = typeof config?.notBeforeAcceptedAtUtc === 'string' &&\n    /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z$/.test(config.notBeforeAcceptedAtUtc);\n  const calendar = config?.testCalendarId;\n  if (!config || config.automaticStagingEnabled !== true ||\n      config.databaseName !== 'cvflow_automation_staging' ||\n      config.runtimeRole !== 'cvflow_automation_staging_worker' ||\n      config.publicOrigin !== 'https://cvflow-staging.onrender.com' ||\n      config.callbackUrl !== 'https://cvflow-staging.onrender.com/api/webhooks/n8n/interview-events' ||\n      config.callbacksEnabledOnApi !== true ||\n      !canonicalCutoff || !Number.isFinite(cutoff) || cutoff > now + 60_000)\n    throw new Error('AUTOMATIC_STAGING_CONFIGURATION_REJECTED');\n  if (typeof email !== 'string' || email !== email.trim().toLowerCase() || email.length > 254 ||\n      !/^[a-z0-9.!#$%&'*+/=?^`{|}~-]+@[a-z0-9.-]+\\.[a-z]{2,}$/i.test(email) || email.endsWith('.invalid'))\n    throw new Error('STAGING_TEST_RECIPIENT_REJECTED');\n  if (typeof calendar !== 'string' ||\n      !/^[a-z0-9._-]+@group\\.calendar\\.google\\.com$/i.test(calendar) ||\n      calendar === 'primary' || calendar !== calendar.trim())\n    throw new Error('STAGING_TEST_CALENDAR_REJECTED');\n  return config;\n};\nconst guardScheduledClaim=function guardScheduledClaim(claim, config, effectName, now = Date.now()) {\n  const run = guardScheduledConfig(config, now);\n  const uuid = value => typeof value === 'string' &&\n    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);\n  const type = effectName === 'gmail_invitation' ? 'InterviewApproved' : 'InterviewConfirmed';\n  if (!claim || !uuid(claim.event_id) || !uuid(claim.lease_token) ||\n      claim.effect_name !== effectName || claim.event_type !== type || claim.attempt_count !== 1)\n    throw new Error('CLAIM_IDENTITY_REJECTED');\n  let payload, dependencies;\n  try {\n    payload = typeof claim.payload === 'string' ? JSON.parse(claim.payload) : claim.payload;\n    dependencies = typeof claim.dependency_results === 'string' ? JSON.parse(claim.dependency_results) : claim.dependency_results;\n  } catch { throw new Error('CLAIM_JSON_REJECTED'); }\n  if (!payload || typeof payload !== 'object' || Array.isArray(payload))\n    throw new Error('CLAIM_PAYLOAD_NOT_OBJECT');\n  if (!uuid(payload.InterviewId)) throw new Error('CLAIM_INTERVIEW_ID_REJECTED');\n  if (typeof payload.RecipientEmail !== 'string' ||\n      payload.RecipientEmail !== run.testRecipientEmail)\n    throw new Error('CLAIM_RECIPIENT_REJECTED');\n\n  if (type === 'InterviewApproved') {\n    if (payload.Action !== 'Approve' || !uuid(payload.CandidateId) || !uuid(payload.JobId) ||\n        typeof payload.InvitationUrl !== 'string' || payload.InvitationUrl.length > 8192)\n      throw new Error('INVITATION_CONTRACT_REJECTED');\n    const prefix = run.publicOrigin + '/#interview=';\n    if (!payload.InvitationUrl.startsWith(prefix)) throw new Error('INVITATION_LINK_REJECTED');\n    const encoded = payload.InvitationUrl.slice(prefix.length);\n    if (!/^[a-z0-9%]+$/i.test(encoded)) throw new Error('INVITATION_LINK_REJECTED');\n    let token;\n    try { token = decodeURIComponent(encoded); } catch { throw new Error('INVITATION_LINK_REJECTED'); }\n    const decoded = Buffer.from(token, 'base64');\n    const parts = decoded.toString('utf8').split(':');\n    if (decoded.toString('base64') !== token || parts.length !== 4 ||\n        parts[0] !== payload.InterviewId.replaceAll('-', '').toLowerCase() ||\n        parts[1] !== payload.CandidateId.replaceAll('-', '').toLowerCase() ||\n        !/^[0-9]+$/.test(parts[2]) || !Number.isSafeInteger(Number(parts[2])) ||\n        Number(parts[2]) <= Math.floor(now / 1000) || !/^[a-z0-9_-]{43}$/i.test(parts[3]))\n      throw new Error('INVITATION_LINK_REJECTED');\n  } else {\n    const start = Date.parse(payload.StartTimeUtc), end = Date.parse(payload.EndTimeUtc);\n    const iso = value => typeof value === 'string' &&\n      /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{7}Z$/.test(value);\n    if (payload.Action !== 'Confirm' || !uuid(payload.SlotId) ||\n        !iso(payload.StartTimeUtc) || !iso(payload.EndTimeUtc) ||\n        !Number.isFinite(start) || !Number.isFinite(end) ||\n        new Date(start).toISOString().slice(0, 19) !== payload.StartTimeUtc.slice(0, 19) ||\n        new Date(end).toISOString().slice(0, 19) !== payload.EndTimeUtc.slice(0, 19) ||\n        (effectName === 'calendar_create' &&\n          (start < now + 5 * 60 * 1000 || start > now + 14 * 24 * 60 * 60 * 1000)) ||\n        end - start < 15 * 60 * 1000 || end - start > 2 * 60 * 60 * 1000)\n      throw new Error('BOOKING_CONTRACT_REJECTED');\n    if (effectName !== 'calendar_create') {\n      const calendar = dependencies?.calendar_create;\n      if (calendar?.created !== true || typeof calendar.calendarEventId !== 'string' ||\n          !/^[a-z0-9_-]{1,255}$/i.test(calendar.calendarEventId) ||\n          calendar.calendarEventId.startsWith('fake-') ||\n          calendar.startTimeUtc !== payload.StartTimeUtc ||\n          calendar.endTimeUtc !== payload.EndTimeUtc)\n        throw new Error('CONFIRMED_CALENDAR_DEPENDENCY_REQUIRED');\n    }\n  }\n  return { ...claim, payload, dependency_results: dependencies || {}, testCalendarId: run.testCalendarId };\n};\nreturn [{json:guardScheduledClaim($input.first().json,$('Guard Run Configuration').first().json,'cvflow_callback')}];"
+      },
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "reject-cvflow-callback",
+      "name": "Reject cvflow_callback",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        990,
+        840
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT cvflow_automation.fail_effect($1::uuid,$2::text,$3::uuid,'STAGING_GUARD_REJECTED') AS failed;",
+        "options": {
+          "queryReplacement": "={{ [$('Claim cvflow_callback').first().json.event_id,$('Claim cvflow_callback').first().json.effect_name,$('Claim cvflow_callback').first().json.lease_token] }}"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "uncertain-cvflow-callback",
+      "name": "Uncertain cvflow_callback",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1740,
+        840
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT cvflow_automation.mark_effect_uncertain($1::uuid,$2::text,$3::uuid,'PROVIDER_OR_ACK_OUTCOME_UNCERTAIN') AS uncertain;",
+        "options": {
+          "queryReplacement": "={{ [$('Claim cvflow_callback').first().json.event_id,$('Claim cvflow_callback').first().json.effect_name,$('Claim cvflow_callback').first().json.lease_token] }}"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "check-reject-cvflow-callback",
+      "name": "Check Reject cvflow_callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1990,
+        840
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "if($input.first().json.failed!==true) throw new Error('LEDGER_TRANSITION_NOT_ACKNOWLEDGED');\nreturn [{json:{failed:true}}];"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "check-uncertain-cvflow-callback",
+      "name": "Check Uncertain cvflow_callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1990,
+        840
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "if($input.first().json.uncertain!==true) throw new Error('LEDGER_TRANSITION_NOT_ACKNOWLEDGED');\nreturn [{json:{uncertain:true}}];"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "complete-cvflow-callback",
+      "name": "Complete cvflow_callback",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1740,
+        680
+      ],
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT cvflow_automation.complete_effect($1::uuid,$2::text,$3::uuid,$4::text,$5::jsonb) AS completed;",
+        "options": {
+          "queryReplacement": "={{ [$json.event_id,$json.effect_name,$json.lease_token,$json.providerReference,JSON.stringify($json.resultPayload)] }}"
+        }
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "check-complete-cvflow-callback",
+      "name": "Check Complete cvflow_callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        680
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const confirmCompletion = function confirmCompletion(result) {\n  if (result?.completed !== true) throw new Error('LEDGER_COMPLETION_NOT_ACKNOWLEDGED');\n  return { completed: true };\n};\nreturn [{json:confirmCompletion($input.first().json)}];"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "prepare-signed-callback-bytes",
+      "name": "Prepare Signed Callback Bytes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        990,
+        680
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const prepareCallback = function prepareCallback(claim, timestamp = Math.floor(Date.now() / 1000)) {\n  if (claim.effect_name !== 'cvflow_callback' || !Number.isSafeInteger(timestamp) || timestamp < 0 ||\n      claim.dependency_results?.calendar_create?.created !== true) throw new Error('CALLBACK_CONTEXT_REJECTED');\n  const payload = { EventId: 'n8n-calendar:' + claim.event_id.toLowerCase(), EventType: 'InterviewCalendarCreated',\n    InterviewId: claim.payload.InterviewId, SlotId: claim.payload.SlotId,\n    CalendarEventId: claim.dependency_results.calendar_create.calendarEventId };\n  const rawBody = JSON.stringify(payload);\n  return { ...claim, rawBody, timestamp: String(timestamp), signedInput: String(timestamp) + '.' + rawBody };\n};\nreturn [{json:prepareCallback($input.first().json)}];"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "sign-callback-with-private-crypto-credential",
+      "name": "Sign Callback With Private Crypto Credential",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        1230,
+        680
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "binaryData": false,
+        "value": "={{ $json.signedInput }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "guard-signed-callback-freshness",
+      "name": "Guard Signed Callback Freshness",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1470,
+        680
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const item=$input.first().json;\nif(!/^[0-9a-f]{64}$/.test(item.signature||'') || !/^(0|[1-9][0-9]*)$/.test(item.timestamp||'') ||\nMath.abs(Math.floor(Date.now()/1000)-Number(item.timestamp))>30) throw new Error('CALLBACK_SIGNATURE_NOT_READY');\nreturn [{json:item}];"
+      },
+      "retryOnFail": false
+    },
+    {
+      "id": "post-signed-callback-to-fixed-cvflow-origin",
+      "name": "POST Signed Callback To Fixed CVFlow Origin",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1710,
+        680
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://cvflow-staging.onrender.com/api/webhooks/n8n/interview-events",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-cvflow-timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "x-cvflow-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.rawBody }}",
+        "options": {
+          "timeout": 10000,
+          "allowUnauthorizedCerts": false,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "autodetect"
+            }
+          }
+        }
+      },
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "confirm-callback-http-200",
+      "name": "Confirm Callback HTTP 200",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1950,
+        680
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const confirmCallback = function confirmCallback(response, claim) {\n  if (response?.statusCode !== 200) throw new Error('CALLBACK_ACK_NOT_CONFIRMED');\n  return { event_id: claim.event_id, effect_name: claim.effect_name, lease_token: claim.lease_token,\n    providerReference: 'n8n-calendar:' + claim.event_id.toLowerCase(), resultPayload: { sent: true, httpStatus: 200 } };\n};\nreturn [{json:confirmCallback($input.first().json,$('Guard cvflow_callback').first().json)}];"
+      },
+      "retryOnFail": false,
+      "onError": "continueErrorOutput"
+    }
+  ],
+  "connections": {
+    "Guard Run Configuration": {
+      "main": [
+        [
+          {
+            "node": "Route gmail_invitation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Route calendar_create",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Route gmail_confirmation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Route cvflow_callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route gmail_invitation": {
+      "main": [
+        [
+          {
+            "node": "Claim gmail_invitation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim gmail_invitation": {
+      "main": [
+        [
+          {
+            "node": "Require Claimed gmail_invitation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require Claimed gmail_invitation": {
+      "main": [
+        [
+          {
+            "node": "Guard gmail_invitation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard gmail_invitation": {
+      "main": [
+        [
+          {
+            "node": "LIVE gmail_invitation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject gmail_invitation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reject gmail_invitation": {
+      "main": [
+        [
+          {
+            "node": "Check Reject gmail_invitation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Uncertain gmail_invitation": {
+      "main": [
+        [
+          {
+            "node": "Check Uncertain gmail_invitation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complete gmail_invitation": {
+      "main": [
+        [
+          {
+            "node": "Check Complete gmail_invitation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LIVE gmail_invitation": {
+      "main": [
+        [
+          {
+            "node": "Receipt gmail_invitation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Uncertain gmail_invitation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipt gmail_invitation": {
+      "main": [
+        [
+          {
+            "node": "Complete gmail_invitation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Uncertain gmail_invitation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route calendar_create": {
+      "main": [
+        [
+          {
+            "node": "Claim calendar_create",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim calendar_create": {
+      "main": [
+        [
+          {
+            "node": "Require Claimed calendar_create",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require Claimed calendar_create": {
+      "main": [
+        [
+          {
+            "node": "Guard calendar_create",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard calendar_create": {
+      "main": [
+        [
+          {
+            "node": "LIVE calendar_create",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject calendar_create",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reject calendar_create": {
+      "main": [
+        [
+          {
+            "node": "Check Reject calendar_create",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Uncertain calendar_create": {
+      "main": [
+        [
+          {
+            "node": "Check Uncertain calendar_create",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complete calendar_create": {
+      "main": [
+        [
+          {
+            "node": "Check Complete calendar_create",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LIVE calendar_create": {
+      "main": [
+        [
+          {
+            "node": "Receipt calendar_create",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Uncertain calendar_create",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipt calendar_create": {
+      "main": [
+        [
+          {
+            "node": "Complete calendar_create",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Uncertain calendar_create",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route gmail_confirmation": {
+      "main": [
+        [
+          {
+            "node": "Claim gmail_confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim gmail_confirmation": {
+      "main": [
+        [
+          {
+            "node": "Require Claimed gmail_confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require Claimed gmail_confirmation": {
+      "main": [
+        [
+          {
+            "node": "Guard gmail_confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard gmail_confirmation": {
+      "main": [
+        [
+          {
+            "node": "LIVE gmail_confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject gmail_confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reject gmail_confirmation": {
+      "main": [
+        [
+          {
+            "node": "Check Reject gmail_confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Uncertain gmail_confirmation": {
+      "main": [
+        [
+          {
+            "node": "Check Uncertain gmail_confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complete gmail_confirmation": {
+      "main": [
+        [
+          {
+            "node": "Check Complete gmail_confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LIVE gmail_confirmation": {
+      "main": [
+        [
+          {
+            "node": "Receipt gmail_confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Uncertain gmail_confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receipt gmail_confirmation": {
+      "main": [
+        [
+          {
+            "node": "Complete gmail_confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Uncertain gmail_confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route cvflow_callback": {
+      "main": [
+        [
+          {
+            "node": "Claim cvflow_callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim cvflow_callback": {
+      "main": [
+        [
+          {
+            "node": "Require Claimed cvflow_callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require Claimed cvflow_callback": {
+      "main": [
+        [
+          {
+            "node": "Guard cvflow_callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard cvflow_callback": {
+      "main": [
+        [
+          {
+            "node": "Prepare Signed Callback Bytes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject cvflow_callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reject cvflow_callback": {
+      "main": [
+        [
+          {
+            "node": "Check Reject cvflow_callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Uncertain cvflow_callback": {
+      "main": [
+        [
+          {
+            "node": "Check Uncertain cvflow_callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complete cvflow_callback": {
+      "main": [
+        [
+          {
+            "node": "Check Complete cvflow_callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Signed Callback Bytes": {
+      "main": [
+        [
+          {
+            "node": "Sign Callback With Private Crypto Credential",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign Callback With Private Crypto Credential": {
+      "main": [
+        [
+          {
+            "node": "Guard Signed Callback Freshness",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard Signed Callback Freshness": {
+      "main": [
+        [
+          {
+            "node": "POST Signed Callback To Fixed CVFlow Origin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST Signed Callback To Fixed CVFlow Origin": {
+      "main": [
+        [
+          {
+            "node": "Confirm Callback HTTP 200",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Uncertain cvflow_callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Callback HTTP 200": {
+      "main": [
+        [
+          {
+            "node": "Complete cvflow_callback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Uncertain cvflow_callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll Approved Staging Work Every Minute": {
+      "main": [
+        [
+          {
+            "node": "Guard Run Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "executionTimeout": 120,
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {},
+  "tags": []
+}
