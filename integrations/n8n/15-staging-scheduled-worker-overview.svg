@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="1010" viewBox="0 0 1680 1010" role="img" aria-labelledby="title desc">
+  <title id="title">CVFlow n8n staging scheduled interview worker</title>
+  <desc id="desc">High-level overview of the inactive staging-only n8n workflow with four effect lanes: Gmail invitation, Calendar event, Gmail confirmation, and signed CVFlow callback. All effects use scoped claims and explicit receipts; uncertain results do not auto-retry.</desc>
+  <defs>
+    <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#111827"/><stop offset="1" stop-color="#0b1220"/></linearGradient>
+    <linearGradient id="header" x2="1" y2="0"><stop stop-color="#13243b"/><stop offset="1" stop-color="#102b2d"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#020617" flood-opacity=".42"/></filter>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 9 4.5 0 9Z" fill="#7d94b4"/></marker>
+    <marker id="arrowGreen" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 9 4.5 0 9Z" fill="#39c99a"/></marker>
+    <style>
+      text{font-family:Inter,Segoe UI,Arial,sans-serif;fill:#e6edf7}
+      .muted{fill:#93a4bb}.small{font-size:15px}.tiny{font-size:13px}.label{font-size:16px;font-weight:700;letter-spacing:.08em}
+      .node{fill:#162235;stroke:#334760;stroke-width:1.5}.node-title{font-size:17px;font-weight:650}.node-sub{font-size:14px;fill:#9aacc3}
+      .lane{fill:#0f1a2b;stroke:#22334a;stroke-width:1.5}.arrow{fill:none;stroke:#7d94b4;stroke-width:2.5;marker-end:url(#arrow)}
+      .safe{fill:#102a2c;stroke:#1e6f65}.safe-text{fill:#76e0bc}.warn{fill:#302616;stroke:#87602b}.warn-text{fill:#f2c879}
+    </style>
+  </defs>
+  <rect width="1680" height="1010" rx="28" fill="url(#bg)"/>
+  <rect x="36" y="30" width="1608" height="135" rx="22" fill="url(#header)" stroke="#26465a"/>
+  <text x="72" y="78" font-size="32" font-weight="750">CVFlow · n8n interview automation</text>
+  <text x="74" y="112" class="muted" font-size="17">Scheduled staging worker · source-derived workflow overview</text>
+  <rect x="1202" y="52" width="184" height="38" rx="19" class="safe"/>
+  <circle cx="1224" cy="71" r="5" fill="#39c99a"/>
+  <text x="1240" y="77" class="safe-text" font-size="14" font-weight="700">STAGING · INACTIVE</text>
+  <rect x="1400" y="52" width="211" height="38" rx="19" class="warn"/>
+  <text x="1419" y="77" class="warn-text" font-size="14" font-weight="700">NO AUTO-RETRY</text>
+  <text x="1203" y="121" class="muted small">53 n8n nodes · 4 effect lanes</text>
+
+  <g filter="url(#shadow)">
+    <rect x="64" y="200" width="330" height="105" rx="16" class="node"/>
+    <rect x="64" y="200" width="6" height="105" rx="3" fill="#e879f9"/>
+    <text x="88" y="239" class="label" fill="#e879f9">SCHEDULE</text>
+    <text x="88" y="270" class="node-title">Poll every minute</text>
+    <text x="88" y="292" class="node-sub">Starts the staging worker</text>
+
+    <rect x="452" y="200" width="430" height="105" rx="16" class="node"/>
+    <rect x="452" y="200" width="6" height="105" rx="3" fill="#54a7ff"/>
+    <text x="478" y="239" class="label" fill="#78b9ff">CONFIGURATION GUARD</text>
+    <text x="478" y="270" class="node-title">Verify staging scope</text>
+    <text x="478" y="292" class="node-sub">DB role · cutoff · test mailbox · test Calendar · fixed callback</text>
+
+    <rect x="940" y="200" width="340" height="105" rx="16" class="node"/>
+    <rect x="940" y="200" width="6" height="105" rx="3" fill="#39c99a"/>
+    <text x="966" y="239" class="label" fill="#76e0bc">EFFECT ROUTER</text>
+    <text x="966" y="270" class="node-title">Route by effect name</text>
+    <text x="966" y="292" class="node-sub">One scoped claim per eligible effect</text>
+  </g>
+  <path d="M394 252H442" class="arrow"/><path d="M882 252H930" class="arrow"/>
+  <g>
+    <rect x="64" y="345" width="1552" height="122" rx="18" class="lane"/>
+    <rect x="64" y="345" width="8" height="122" rx="4" fill="#f0a044"/>
+    <text x="92" y="383" class="label" fill="#ffc476">GMAIL INVITATION</text>
+    <text x="92" y="413" class="small muted">Approved interview</text>
+    <text x="92" y="438" class="tiny muted">Provider: Gmail</text>
+    <rect x="334" y="364" width="235" height="84" rx="12" class="node"/>
+    <text x="354" y="397" class="node-title">Scoped claim</text><text x="354" y="423" class="node-sub">Validate payload + recipient</text>
+    <rect x="621" y="364" width="235" height="84" rx="12" class="node"/>
+    <text x="641" y="397" class="node-title">Send invitation</text><text x="641" y="423" class="node-sub">Fixed test mailbox</text>
+    <rect x="908" y="364" width="235" height="84" rx="12" class="node"/>
+    <text x="928" y="397" class="node-title">Check receipt</text><text x="928" y="423" class="node-sub">Provider response required</text>
+    <rect x="1195" y="364" width="235" height="84" rx="12" class="safe"/>
+    <text x="1215" y="397" class="node-title">Complete ledger</text><text x="1215" y="423" class="node-sub">Persist provider reference</text>
+    <path d="M569 406H611M856 406H898M1143 406H1185" class="arrow"/>
+    <text x="1460" y="394" class="tiny warn-text">unknown outcome</text><text x="1460" y="419" class="tiny muted">→ uncertain</text>
+  </g>
+
+  <g>
+    <rect x="64" y="489" width="1552" height="122" rx="18" class="lane"/>
+    <rect x="64" y="489" width="8" height="122" rx="4" fill="#4f9cff"/>
+    <text x="92" y="527" class="label" fill="#82baff">CALENDAR CREATE</text>
+    <text x="92" y="557" class="small muted">Candidate-selected slot</text>
+    <text x="92" y="582" class="tiny muted">Provider: Google Calendar</text>
+    <rect x="334" y="508" width="235" height="84" rx="12" class="node"/>
+    <text x="354" y="541" class="node-title">Scoped claim</text><text x="354" y="567" class="node-sub">Validate booking + slot</text>
+    <rect x="621" y="508" width="235" height="84" rx="12" class="node"/>
+    <text x="641" y="541" class="node-title">Create event</text><text x="641" y="567" class="node-sub">Dedicated test Calendar</text>
+    <rect x="908" y="508" width="235" height="84" rx="12" class="node"/>
+    <text x="928" y="541" class="node-title">Check receipt</text><text x="928" y="567" class="node-sub">Event ID required</text>
+    <rect x="1195" y="508" width="235" height="84" rx="12" class="safe"/>
+    <text x="1215" y="541" class="node-title">Complete ledger</text><text x="1215" y="567" class="node-sub">Persist Calendar reference</text>
+    <path d="M569 550H611M856 550H898M1143 550H1185" class="arrow"/>
+    <text x="1460" y="538" class="tiny warn-text">unknown outcome</text><text x="1460" y="563" class="tiny muted">→ uncertain</text>
+  </g>
+
+  <g>
+    <rect x="64" y="633" width="1552" height="122" rx="18" class="lane"/>
+    <rect x="64" y="633" width="8" height="122" rx="4" fill="#38c99a"/>
+    <text x="92" y="671" class="label" fill="#74e3bc">GMAIL CONFIRMATION</text>
+    <text x="92" y="701" class="small muted">Confirmed interview</text>
+    <text x="92" y="726" class="tiny muted">Provider: Gmail</text>
+    <rect x="334" y="652" width="235" height="84" rx="12" class="node"/>
+    <text x="354" y="685" class="node-title">Scoped claim</text><text x="354" y="711" class="node-sub">Validate calendar dependency</text>
+    <rect x="621" y="652" width="235" height="84" rx="12" class="node"/>
+    <text x="641" y="685" class="node-title">Send confirmation</text><text x="641" y="711" class="node-sub">Fixed test mailbox</text>
+    <rect x="908" y="652" width="235" height="84" rx="12" class="node"/>
+    <text x="928" y="685" class="node-title">Check receipt</text><text x="928" y="711" class="node-sub">Provider response required</text>
+    <rect x="1195" y="652" width="235" height="84" rx="12" class="safe"/>
+    <text x="1215" y="685" class="node-title">Complete ledger</text><text x="1215" y="711" class="node-sub">Persist provider reference</text>
+    <path d="M569 694H611M856 694H898M1143 694H1185" class="arrow"/>
+    <text x="1460" y="682" class="tiny warn-text">unknown outcome</text><text x="1460" y="707" class="tiny muted">→ uncertain</text>
+  </g>
+
+  <g>
+    <rect x="64" y="777" width="1552" height="122" rx="18" class="lane"/>
+    <rect x="64" y="777" width="8" height="122" rx="4" fill="#b28cff"/>
+    <text x="92" y="815" class="label" fill="#c9aaff">CVFLOW CALLBACK</text>
+    <text x="92" y="845" class="small muted">Signed event receipt</text>
+    <text x="92" y="870" class="tiny muted">Fixed staging API origin</text>
+    <rect x="334" y="796" width="205" height="84" rx="12" class="node"/>
+    <text x="351" y="829" class="node-title">Scoped claim</text><text x="351" y="855" class="node-sub">Validate callback input</text>
+    <rect x="578" y="796" width="205" height="84" rx="12" class="node"/>
+    <text x="595" y="829" class="node-title">Build + sign</text><text x="595" y="855" class="node-sub">HMAC + freshness guard</text>
+    <rect x="822" y="796" width="205" height="84" rx="12" class="node"/>
+    <text x="839" y="829" class="node-title">POST callback</text><text x="839" y="855" class="node-sub">TLS · no redirects</text>
+    <rect x="1066" y="796" width="205" height="84" rx="12" class="node"/>
+    <text x="1083" y="829" class="node-title">Require HTTP 200</text><text x="1083" y="855" class="node-sub">Reject unclear response</text>
+    <rect x="1310" y="796" width="205" height="84" rx="12" class="safe"/>
+    <text x="1327" y="829" class="node-title">Complete ledger</text><text x="1327" y="855" class="node-sub">Persist callback receipt</text>
+    <path d="M539 838H568M783 838H812M1027 838H1056M1271 838H1300" class="arrow"/>
+  </g>
+
+  <rect x="64" y="924" width="1552" height="54" rx="14" class="warn"/>
+  <circle cx="91" cy="951" r="6" fill="#f2c879"/>
+  <text x="111" y="957" font-size="15" class="warn-text" font-weight="650">Invalid contract → reject effect</text>
+  <text x="464" y="957" font-size="15" class="warn-text" font-weight="650">Provider timeout / unclear ACK → mark uncertain</text>
+  <text x="1030" y="957" font-size="15" class="warn-text" font-weight="650">Uncertain effects are never auto-retried</text>
+</svg>
